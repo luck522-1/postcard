@@ -1,5 +1,5 @@
-const version = '0ff6a7468fcffafe5dbff14a4f31547a015264a27ddf4764a712d1376bbd36c3'
-const paths = ["assets/index--rhcCuu1.css","assets/index-Nst1ELfO.js","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
+const version = '5268d33dcce6014e5af411b7dfc57302365731c9c6492a8dd60798c68914bdd3'
+const paths = ["assets/index-DRD-s5HH.css","assets/index-xrpnHk-K.js","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'
 const cacheName = prefix + version
