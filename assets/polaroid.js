@@ -1,0 +1,102 @@
+/* 拍立得主题的小功能：手写体开关、合集内添加、下滑关闭大图。只读写本文件自己的设置，不碰收藏数据。 */
+(function () {
+  'use strict'
+  var FONT_KEY = 'postcard-hand-font'
+  var root = document.documentElement
+
+  function read(key) { try { return localStorage.getItem(key) } catch (e) { return null } }
+  function write(key, value) { try { localStorage.setItem(key, value) } catch (e) {} }
+
+  // 1. 手写体开关：设置 →「照片外观」
+  function applyFont() { root.classList.toggle('plain-font', read(FONT_KEY) === 'off') }
+  applyFont()
+
+  function injectFontToggle() {
+    var panels = document.querySelectorAll('.paper-panel')
+    for (var i = 0; i < panels.length; i++) {
+      var panel = panels[i]
+      var h = panel.querySelector('h2')
+      if (!h || h.textContent.trim() !== '照片外观' || panel.querySelector('.hand-font-toggle')) continue
+      var label = document.createElement('label')
+      label.className = 'print-setting preference-toggle hand-font-toggle'
+      var input = document.createElement('input')
+      input.type = 'checkbox'
+      input.checked = read(FONT_KEY) !== 'off'
+      input.addEventListener('change', function (e) {
+        write(FONT_KEY, e.target.checked ? 'on' : 'off')
+        applyFont()
+      })
+      var track = document.createElement('span')
+      track.className = 'preference-track'
+      track.setAttribute('aria-hidden', 'true')
+      label.append(input, track, document.createTextNode('标题用手写体'))
+      panel.appendChild(label)
+    }
+  }
+
+  // 2. 在某个合集里点底部「+」，自动选好这个合集
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('.bottom-nav a')
+    if (!link) return
+    var href = link.getAttribute('href') || ''
+    if (!/#\/add$/.test(href)) return
+    var m = location.hash.match(/^#\/collections\/([^/?#]+)/)
+    if (!m) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    location.hash = '#/add?category=' + m[1]
+  }, true)
+
+  // 3. 大图页向下滑动关闭，单手更好操作
+  var drag = null
+  function stage() { return document.querySelector('dialog.detail[open] .detail-photo-area') }
+  function resetStage(animate) {
+    var s = stage()
+    if (!s) return
+    s.style.transition = animate ? 'transform .28s cubic-bezier(.2,.8,.2,1), opacity .28s' : ''
+    s.style.transform = ''
+    s.style.opacity = ''
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var area = e.target.closest && e.target.closest('dialog.detail[open] .detail-photo-area')
+    if (!area || e.button !== 0) { drag = null; return }
+    var dialog = area.closest('dialog')
+    if (dialog.classList.contains('detail-is-flipped') || dialog.querySelector('.detail-is-flipped')) { drag = null; return }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, url: location.href, active: false }
+  }, true)
+  document.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y
+    if (!drag.active) {
+      if (dy > 14 && dy > Math.abs(dx) * 1.4) drag.active = true
+      else if (Math.abs(dx) > 14 || dy < -14) { drag = null; return }
+      else return
+    }
+    var s = stage()
+    if (!s) return
+    s.style.transition = ''
+    s.style.transform = 'translateY(' + dy * 0.6 + 'px) scale(' + Math.max(0.86, 1 - dy / 1600) + ')'
+    s.style.opacity = String(Math.max(0.5, 1 - dy / 700))
+  }, true)
+  function end(e) {
+    if (!drag || e.pointerId !== drag.id) return
+    var d = drag
+    drag = null
+    if (!d.active) return
+    var dy = e.clientY - d.y
+    if (e.type === 'pointerup' && dy > 110 && location.href === d.url) {
+      var back = document.querySelector('dialog.detail[open] .detail-top button')
+      if (back) { back.click(); setTimeout(function () { resetStage(false) }, 400); return }
+    }
+    resetStage(true)
+  }
+  document.addEventListener('pointerup', end, true)
+  document.addEventListener('pointercancel', end, true)
+
+  var pending = false
+  new MutationObserver(function () {
+    if (pending) return
+    pending = true
+    requestAnimationFrame(function () { pending = false; injectFontToggle() })
+  }).observe(document.documentElement, { childList: true, subtree: true })
+})()
