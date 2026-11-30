@@ -1,5 +1,5 @@
-const version = '4494bccc84b44ff563de2520a52f31d3b2a39372d439f3e912f22cf507e58ec3'
-const paths = ["assets/index-5hk1ImBL.js","assets/index-BZOwHzFu.css","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
+const version = 'polaroid-2026-11-30-1'
+const paths = ["assets/index-5hk1ImBL.js","assets/index-BZOwHzFu.css","assets/polaroid.css","assets/longcang-gb1.woff2","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'
 const cacheName = prefix + version

@@ -1,0 +1,106 @@
+/* 拍立得主题：叠加在原样式之上，只改外观，不动数据与交互 */
+@font-face{font-family:"Postcard Hand";src:url(./longcang-gb1.woff2) format("woff2");font-display:swap}
+
+:root{
+  --hand:"Postcard Hand","Long Cang","Kaiti SC","STKaiti","KaiTi",cursive;
+  --bg:#f3eee7;--surface-1:#fffdf9;--surface-2:#eae3d9;--line:#5a463a26;
+  --text:#221d1a;--text-dim:#6e625b;--text-faint:#857870;
+  --rose:#a8485e;--accent:#a8485e;--accent-soft:#f1dfe2;
+  --paper:#fbf6ec;--paper-ink:#2e2724;--gold:#c9bbae;
+  --page-halo:linear-gradient(#f3eee7,#f3eee7);
+  --surface-shadow:0 10px 30px -12px #3c281e59;
+  --primary-button-bg:#a8485e;
+  --radius-photo:3px;
+  --instant-stock:#fffdf9;--instant-ink:#3a3330;--instant-stroke:transparent;
+  --instant-shadow:0 1px 1px #3c281e14,0 10px 22px -8px #3c281e57;
+  --grain:.025
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#1a1513;--surface-1:#26201d;--surface-2:#2f2724;--line:#f5efe826;
+  --text:#f5efe8;--text-dim:#cfc3b8;--text-faint:#a99c90;
+  --rose:#e0a3b0;--accent:#e0a3b0;--accent-soft:#4a2f36;
+  --paper:#f4eee3;--paper-ink:#2e2724;
+  --page-halo:linear-gradient(#1a1513,#1a1513);
+  --glass:#26201dd9;--surface-shadow:0 10px 30px -12px #000000a6;
+  --instant-stock:#f4efe6;--instant-ink:#3a3330;
+  --instant-shadow:0 1px 1px #0000004d,0 12px 26px -10px #000000b3
+}}
+
+/* 标题更有分量 */
+.home-heading h1,.gallery-heading h1{letter-spacing:.01em;font-weight:750}
+.gallery-heading h1{font-size:clamp(2rem,8vw,3.4rem)}
+
+/* 照片墙：白边拍立得，轻微错落 */
+.polaroid-gallery .gallery-entry{--print-edge:clamp(8px,2.4vw,14px);--print-angle:-1.6deg;--print-tilt:0deg}
+.polaroid-gallery .gallery-entry:nth-child(2n),.polaroid-gallery .masonry-column:nth-child(2n) .gallery-entry:nth-child(odd){--print-angle:1.2deg;--print-tilt:0deg}
+.polaroid-gallery .masonry-column:nth-child(2n) .gallery-entry:nth-child(2n){--print-angle:-.8deg;--print-tilt:0deg}
+.polaroid-gallery .masonry-column:nth-child(2n){padding-top:28px}
+.polaroid-gallery .masonry{--photo-gap:22px;column-gap:18px}
+.instant-framed .memory-print,.instant-framed .gallery-page :is(.photo-link,.photo-select),
+.polaroid-gallery :is(.photo-link,.photo-select){border-radius:2px;background:var(--instant-stock);box-shadow:var(--instant-shadow)}
+.instant-framed :is(.memory-print,.gallery-page .photo-link,.gallery-page .photo-select):after{display:none}
+.instant-framed .instant-photo:after{box-shadow:inset 0 0 0 1px #0000000f,inset 0 0 24px #2b160e26}
+
+/* 手写体标题 */
+.gallery-card-caption strong,.polaroid-gallery .gallery-card-caption strong,.memory-caption strong{font-family:var(--hand);font-weight:400;font-size:clamp(1.15rem,5vw,1.4rem);line-height:1.2;letter-spacing:.02em}
+.gallery-card-caption time{font-size:11px;letter-spacing:.06em}
+.instant-framed .gallery-page .gallery-card-caption time{color:#7a6c63}
+
+/* 显影：照片从暗灰慢慢出现颜色 */
+@keyframes polaroid-develop{0%{opacity:0;filter:grayscale(1) brightness(.45) contrast(.7)}15%{opacity:1}100%{opacity:1;filter:none}}
+.photo-link .photo img{animation:polaroid-develop 1.1s var(--ease) both;animation-delay:calc(var(--photo-delay,0) * var(--stagger))}
+.instant-framed .instant-photo .photo img{animation-name:polaroid-develop}
+
+/* 首页「今日一张」做成一张大拍立得 */
+.home-feature{border-radius:3px;border:10px solid var(--instant-stock);border-bottom-width:12px;box-shadow:var(--instant-shadow);transform:rotate(-.6deg)}
+.home-feature-caption strong{font-family:var(--hand);font-weight:400;font-size:clamp(1.5rem,7vw,1.9rem);text-shadow:0 1px 6px #0006}
+.home-feature-label{background:var(--instant-stock);color:var(--instant-ink)}
+
+/* 回忆叠放 */
+.memory-print{border-radius:2px}
+
+/* 合集：一叠拍立得 */
+.stack,.new-collection{border-radius:4px}
+.stack:before,.stack:after{border:0;background:var(--instant-stock);box-shadow:var(--instant-shadow);transform:rotate(-5deg) translate(-4px,4px)}
+.stack:after{transform:rotate(4deg) translate(5px,2px)}
+.cover{background:var(--instant-stock)}
+.new-collection{border:1.5px dashed var(--line);background:transparent}
+
+/* 底部导航 */
+.bottom-nav .add .icon-wrap{background:var(--primary-button-bg);box-shadow:0 6px 16px -4px #a8485e99}
+.bottom-nav a[aria-current=page]{color:var(--text);font-weight:600}
+
+/* 大图：深色暗房背景，突出照片 */
+.detail{
+  --detail-bg:#1a1513;--detail-ink:#f5efe8;--detail-paper:#ffffff1a;
+  --detail-glass:#2a221fd9;--detail-accent:#f0c7cf;--detail-radius:3px;
+  --detail-fade:radial-gradient(120% 70% at 50% 38%,#3a2a26 0%,#1a1513 70%);
+  --detail-shadow:0 30px 60px -20px #000000b3,0 4px 10px #0000004d;
+  color-scheme:dark;--text:#f5efe8;--text-dim:#cfc3b8;--line:#f5efe826;--surface-1:#ffffff1a
+}
+.detail-top button{background:#ffffff1a;color:var(--detail-ink)}
+.detail-caption h2{font-family:var(--hand);font-weight:400;font-size:32px;letter-spacing:.02em}
+.detail-caption .detail-unnamed{color:#a99c90}
+.detail .card-front{background:#fffdf9;border:12px solid #fffdf9;border-bottom-width:44px;box-sizing:border-box}
+.detail-neighbor{border:6px solid #fffdf9;opacity:.45}
+.detail .detail-original-link{background:#ffffff14;color:var(--detail-ink);border-color:#ffffff26}
+.detail-toolbar button{color:var(--detail-ink)}
+.detail-toolbar .detail-flip-button{background:#f5efe8;color:#221d1a;box-shadow:none}
+.detail-panel,.detail-edit{color:var(--detail-ink)}
+
+/* 背面：信纸 + 手写留言 */
+.detail .card-back{background:#fbf6ec;color:#2e2724;--paper-line:#7864592e}
+.card-note{font-family:var(--hand);font-size:calc(22 * var(--paper-unit));--note-line:calc(34 * var(--paper-unit))}
+.detail .card-back .card-note{--note-line:calc(34 * var(--paper-unit))}
+
+@media (prefers-reduced-motion:reduce){
+  .photo-link .photo img,.instant-framed .instant-photo .photo img{animation:none}
+  .home-feature{transform:none}
+}
+
+/* 细节修正 */
+.detail .card-back{border-radius:3px}
+.gallery-hero a{border-radius:3px;border:10px solid var(--instant-stock);border-bottom-width:12px;box-shadow:var(--instant-shadow)}
+.gallery-hero-caption strong{font-family:var(--hand);font-weight:400;font-size:clamp(1.5rem,7vw,2rem)}
+.home-page .cover,.cover{border:8px solid var(--instant-stock);border-bottom-width:10px;border-radius:3px;box-shadow:var(--instant-shadow)}
+.home-page .cover>.photo,.cover .photo{border-radius:1px}
