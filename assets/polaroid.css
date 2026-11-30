@@ -271,3 +271,10 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
   .detail-bottom{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
   .detail-toolbar{padding:4px;max-width:520px;margin-inline:auto}
 }
+
+/* v7 —— 标签筛选：小胶囊按钮 */
+.gallery-tools .tag-strip{gap:8px;padding:2px 0 4px;scrollbar-width:none}
+.gallery-tools .tag-strip::-webkit-scrollbar{display:none}
+.gallery-tools .tag-strip button{min-height:34px;padding:0 14px;border-radius:999px;font-size:13px;
+  background:var(--surface-1);color:var(--text-dim);box-shadow:0 0 0 1px var(--line);border:0}
+.gallery-tools .tag-strip button[aria-pressed=true]{background:var(--text);color:var(--bg);box-shadow:none}
