@@ -104,3 +104,34 @@
 .gallery-hero-caption strong{font-family:var(--hand);font-weight:400;font-size:clamp(1.5rem,7vw,2rem)}
 .home-page .cover,.cover{border:8px solid var(--instant-stock);border-bottom-width:10px;border-radius:3px;box-shadow:var(--instant-shadow)}
 .home-page .cover>.photo,.cover .photo{border-radius:1px}
+
+/* 合集：扇形展开的一叠相纸 */
+.home-page .stack,.stack{border-radius:3px;box-shadow:none}
+.home-page .stack:before,.home-page .stack:after,.stack:before,.stack:after{
+  border:8px solid var(--instant-stock);border-bottom-width:10px;border-radius:3px;
+  box-shadow:var(--instant-shadow);transform-origin:50% 100%;
+  transition:transform .45s cubic-bezier(.2,.8,.2,1.15)}
+.home-page .stack:before,.stack:before{background:linear-gradient(160deg,#d9cfc4,#b7a99b);transform:rotate(-7deg) translateX(-5%)}
+.home-page .stack:after,.stack:after{background:linear-gradient(200deg,#e6dbcf,#c4b4a4);transform:rotate(6deg) translateX(5%)}
+.home-page .stack .cover{transition:transform .45s cubic-bezier(.2,.8,.2,1.15);transform:rotate(-.6deg)}
+.home-page .stack:active:before,.stack:active:before{transform:rotate(-12deg) translateX(-9%)}
+.home-page .stack:active:after,.stack:active:after{transform:rotate(11deg) translateX(9%)}
+@media (hover:hover){.home-page .stack:hover:before{transform:rotate(-12deg) translateX(-9%)}.home-page .stack:hover:after{transform:rotate(11deg) translateX(9%)}}
+.home-page .new-collection,.new-collection{border-radius:3px}
+.collection-grid{gap:26px 22px;padding:14px 8px 8px}
+
+/* 添加：相纸从相机出片口吐出来，再慢慢显影 */
+@keyframes polaroid-eject{0%{transform:translateY(-105%)}60%{transform:translateY(4%) rotate(-1deg)}100%{transform:translateY(0) rotate(-1deg)}}
+.drafts{position:relative;gap:18px;padding:22px 6px 18px;
+  background:linear-gradient(#2a2320,#2a2320) top/100% 12px no-repeat;border-radius:8px 8px 0 0}
+.drafts label{flex:0 0 clamp(150px,44vw,200px);padding:10px 10px 12px;border-radius:2px;
+  background:var(--instant-stock);color:var(--instant-ink);box-shadow:var(--instant-shadow);
+  animation:polaroid-eject 1.1s cubic-bezier(.2,.8,.2,1) both}
+.drafts label:nth-child(2){animation-delay:.15s}
+.drafts label:nth-child(3){animation-delay:.3s}
+.drafts label:nth-child(n+4){animation-delay:.45s}
+.drafts img{aspect-ratio:1;object-fit:cover;border-radius:1px;background:#2f302e;
+  animation:polaroid-develop 2.6s ease-out .6s both}
+.drafts input[type=text]{font-family:var(--hand);font-size:1.25rem;background:transparent;border:0;border-bottom:1px dashed #3a333040;border-radius:0;padding-inline:2px;color:var(--instant-ink)}
+@media (prefers-reduced-motion:reduce){.drafts label,.drafts img{animation:none}
+  .home-page .stack:before,.home-page .stack:after{transition:none}}
