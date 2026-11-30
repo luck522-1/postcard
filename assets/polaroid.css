@@ -255,3 +255,19 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 .detail .detail-edit button{height:46px;min-height:0;padding:0 18px}
 .detail .card-back .card-note{font-size:calc(21 * var(--paper-unit));--note-line:calc(32 * var(--paper-unit))}
 .detail .detail-edit{align-content:start}
+
+/* v6 —— 首页与照片墙：去掉昂贵的混合模式，胶片漏光改成普通半透明渐变 */
+.instant-grain{display:none}
+.instant-leak{mix-blend-mode:normal;background:radial-gradient(at 93% 0,#ffb27a40,#0000 45%)}
+.memory-deck .instant-gloss{display:none}
+
+/* v6 —— 横屏大图：工具栏完整显示 */
+@media (orientation:landscape) and (max-height:540px){
+  .detail-stage{flex:1 1 0;min-height:0;padding-top:2px;padding-bottom:2px;grid-template-rows:minmax(0,1fr) auto}
+  .detail-image-actions{display:none}
+  .detail-caption{margin-top:4px}
+  .detail-caption h2{font-size:22px}
+  .detail-top{padding-top:calc(6px + env(safe-area-inset-top))}
+  .detail-bottom{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  .detail-toolbar{padding:4px;max-width:520px;margin-inline:auto}
+}

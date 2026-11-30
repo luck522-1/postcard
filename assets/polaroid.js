@@ -93,10 +93,32 @@
   document.addEventListener('pointerup', end, true)
   document.addEventListener('pointercancel', end, true)
 
+
+  // 4. 背面留言太长时自动缩小字号，尽量一屏看完
+  function fitNotes() {
+    var notes = document.querySelectorAll('dialog.detail[open] .card-note')
+    for (var i = 0; i < notes.length; i++) {
+      var n = notes[i]
+      var key = n.textContent + '|' + n.clientWidth + 'x' + n.clientHeight
+      if (n.dataset.fitKey === key) continue
+      n.style.fontSize = ''
+      n.style.removeProperty('--note-line')
+      if (!n.clientHeight) continue
+      var size = 21
+      while (n.scrollHeight > n.clientHeight + 2 && size > 14) {
+        size -= 1
+        n.style.fontSize = 'calc(' + size + ' * var(--paper-unit))'
+        n.style.setProperty('--note-line', 'calc(' + Math.round(size * 1.52) + ' * var(--paper-unit))')
+      }
+      n.dataset.fitKey = n.textContent + '|' + n.clientWidth + 'x' + n.clientHeight
+    }
+  }
+  window.addEventListener('resize', function () { requestAnimationFrame(fitNotes) })
+
   var pending = false
   new MutationObserver(function () {
     if (pending) return
     pending = true
-    requestAnimationFrame(function () { pending = false; injectFontToggle() })
+    requestAnimationFrame(function () { pending = false; injectFontToggle(); fitNotes() })
   }).observe(document.documentElement, { childList: true, subtree: true })
 })()
