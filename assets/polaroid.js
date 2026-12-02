@@ -146,6 +146,71 @@
     if (e.target.closest && e.target.closest('dialog.detail')) e.preventDefault()
   }, true)
 
+  // 7. 手机返回键一层一层退：先关面板/菜单/原图，再关详情，再回上一级页面
+  var guarded = false, ignorePop = 0
+  function topLayer() {
+    var list = document.querySelectorAll('dialog[open]:not(.detail)')
+    if (list.length) return list[list.length - 1]
+    return document.querySelector('dialog.detail[open][data-back-layer]')
+  }
+  function closeLayer(dlg) {
+    var ev = new Event('cancel', { cancelable: true })
+    dlg.dispatchEvent(ev)
+    if (!ev.defaultPrevented && !dlg.classList.contains('detail') && dlg.open) dlg.close()
+  }
+  function syncGuard() {
+    var layer = topLayer()
+    if (layer && !guarded) {
+      history.pushState(Object.assign({}, history.state, { pcLayer: 1 }), '', location.href)
+      guarded = true
+    } else if (!layer && guarded) {
+      guarded = false
+      if (history.state && history.state.pcLayer) { ignorePop++; history.back() }
+    }
+  }
+  window.addEventListener('popstate', function () {
+    if (ignorePop) { ignorePop--; return }
+    if (!guarded) return
+    guarded = false
+    var layer = topLayer()
+    if (layer) closeLayer(layer)
+    setTimeout(syncGuard, 60)
+  })
+  window.addEventListener('hashchange', function () {
+    if (guarded && !(history.state && history.state.pcLayer)) guarded = false
+  })
+  var guardQueued = false
+  new MutationObserver(function () {
+    if (guardQueued) return
+    guardQueued = true
+    requestAnimationFrame(function () { guardQueued = false; syncGuard() })
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'data-back-layer'] })
+
+  // 8. 底部导航按层级走：在「全部」「设置」之间切换不堆历史，回「合集」就是返回上一级
+  function router() {
+    var el = document.getElementById('app')
+    var app = el && el.__vue_app__
+    return app && app.config.globalProperties.$router
+  }
+  var TOP = { '/': 1, '/all': 1, '/settings': 1 }
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('.bottom-nav a')
+    if (!link || e.defaultPrevented) return
+    var href = (link.getAttribute('href') || '').replace(/^#/, '')
+    var r = router()
+    if (!r || !TOP[href]) return
+    var cur = r.currentRoute.value.path
+    if (href === cur) return
+    var back = history.state && history.state.back
+    if (href === '/') {
+      e.preventDefault(); e.stopImmediatePropagation()
+      if (back === '/') r.back(); else r.replace('/')
+    } else if (cur === '/all' || cur === '/settings') {
+      e.preventDefault(); e.stopImmediatePropagation()
+      r.replace(href)
+    }
+  }, true)
+
   var pending = false
   new MutationObserver(function () {
     if (pending) return
