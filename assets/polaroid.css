@@ -347,3 +347,20 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 
 /* 底部导航隐藏时，只有底部一条用来唤出导航，其他地方的点按照常生效 */
 .nav-wake{inset:auto 0 0 0;height:calc(84px + env(safe-area-inset-bottom,0px))}
+
+/* 大图页：翻到背面后也能左右滑切换；照片不触发浏览器原生拖拽 */
+.detail .detail-photo-area,.detail-is-flipped .detail-surface,.detail-is-flipped .detail-surface.pressable{touch-action:none}
+.detail-is-flipped .card-note{touch-action:pan-y}
+.detail img{-webkit-user-drag:none;user-select:none}
+
+/* 切页面不闪：旧页面直接退场，新页面只轻轻滑入，不再先淡出成空白 */
+:is(.page-forward-leave-active,.page-back-leave-active){transition:none}
+.page-forward-enter-from,.page-back-enter-from{opacity:1}
+.page-forward-enter-from{transform:translate(10px)}
+.page-back-enter-from{transform:translate(-10px)}
+/* 从缩略图放大进入详情时，系统过渡已经做完动画，不再叠一次淡入 */
+@supports (view-transition-name:a){.detail[open]:not(.shared-entry){animation:none}}
+/* 弹出键盘时面板动画走合成层 */
+.sheet[open]{will-change:transform}
+.page-forward-leave-to,.page-back-leave-to{opacity:1;transform:none}
+.sheet:focus{outline:none}

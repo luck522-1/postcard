@@ -141,6 +141,11 @@
   }
   window.addEventListener('load', function () { setTimeout(function () { whenIdle(prefetchHandFont) }, 5000) })
 
+  // 6. 大图页的照片不要被浏览器当成可拖走的图片，否则滑动会被中断
+  document.addEventListener('dragstart', function (e) {
+    if (e.target.closest && e.target.closest('dialog.detail')) e.preventDefault()
+  }, true)
+
   var pending = false
   new MutationObserver(function () {
     if (pending) return
