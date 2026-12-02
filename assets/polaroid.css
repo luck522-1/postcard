@@ -377,3 +377,50 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 /* 换页不抖：新页面直接出现，里面的卡片不播放位移和缩放过渡 */
 .page-forward-enter-from,.page-back-enter-from{transform:none}
 .pc-entering main *{transition:none!important}
+
+/* Keep import controls above the fixed navigation and its tap-to-show area. */
+html:has(main .import-page) {
+  scroll-padding-block-end: calc(max(84px + env(safe-area-inset-bottom, 0px), var(--nav-clearance)) + var(--s3));
+}
+
+.import-page {
+  padding-block-end: var(--s3);
+}
+
+.import-page .draft-back-remove {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Let the photo shrink before the toolbar moves below the fold. */
+@media (orientation: portrait) and (max-height: 700px),
+       (orientation: landscape) and (max-height: 540px) {
+  .detail-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    padding-block: var(--s1);
+  }
+
+  .detail-caption {
+    margin-block-start: var(--s1);
+  }
+
+  .detail-caption h2 {
+    font-size: 22px;
+  }
+
+  .detail-image-actions {
+    display: flex;
+    margin-block-start: var(--s1);
+  }
+
+  .detail-bottom {
+    padding-block-end: calc(var(--s2) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Keep the decorative collection covers from widening the mobile viewport. */
+.home-page {
+  overflow-x: clip;
+}

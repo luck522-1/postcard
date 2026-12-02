@@ -1,4 +1,4 @@
-const version = 'polaroid-2026-12-02-duplex-13'
+const version = 'polaroid-2026-12-02-mobile-layout-1'
 const paths = ["assets/index-duplex-cda71e57.js","assets/index-BZOwHzFu.css","assets/polaroid.css","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'
