@@ -146,6 +146,117 @@
     if (e.target.closest && e.target.closest('dialog.detail')) e.preventDefault()
   }, true)
 
+  // 7. 手机返回键一层一层退：先关面板/菜单/原图，再关详情，再回上一级页面
+  var guarded = false, ignorePop = 0
+  function topLayer() {
+    var list = document.querySelectorAll('dialog[open]:not(.detail)')
+    if (list.length) return list[list.length - 1]
+    return document.querySelector('dialog.detail[open][data-back-layer]')
+  }
+  function closeLayer(dlg) {
+    var ev = new Event('cancel', { cancelable: true })
+    dlg.dispatchEvent(ev)
+    if (!ev.defaultPrevented && !dlg.classList.contains('detail') && dlg.open) dlg.close()
+  }
+  function syncGuard() {
+    var layer = topLayer()
+    if (layer && !guarded) {
+      history.pushState(Object.assign({}, history.state, { pcLayer: 1 }), '', location.href)
+      guarded = true
+    } else if (!layer && guarded) {
+      guarded = false
+      if (history.state && history.state.pcLayer) { ignorePop++; history.back() }
+    }
+  }
+  window.addEventListener('popstate', function () {
+    if (ignorePop) { ignorePop--; return }
+    if (!guarded) return
+    guarded = false
+    var layer = topLayer()
+    if (layer) closeLayer(layer)
+    setTimeout(syncGuard, 60)
+  })
+  window.addEventListener('hashchange', function () {
+    if (guarded && !(history.state && history.state.pcLayer)) guarded = false
+  })
+  var guardQueued = false
+  new MutationObserver(function () {
+    if (guardQueued) return
+    guardQueued = true
+    requestAnimationFrame(function () { guardQueued = false; syncGuard() })
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'data-back-layer'] })
+
+  // 8. 底部导航按层级走：在「全部」「设置」之间切换不堆历史，回「合集」就是返回上一级
+  function router() {
+    var el = document.getElementById('app')
+    var app = el && el.__vue_app__
+    return app && app.config.globalProperties.$router
+  }
+  var TOP = { '/': 1, '/all': 1, '/settings': 1 }
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('.bottom-nav a')
+    if (!link || e.defaultPrevented) return
+    var href = (link.getAttribute('href') || '').replace(/^#/, '')
+    var r = router()
+    if (!r || !TOP[href]) return
+    var cur = r.currentRoute.value.path
+    if (href === cur) return
+    var back = history.state && history.state.back
+    if (href === '/') {
+      e.preventDefault(); e.stopImmediatePropagation()
+      if (back === '/') r.back(); else r.replace('/')
+    } else if (cur === '/all' || cur === '/settings') {
+      e.preventDefault(); e.stopImmediatePropagation()
+      r.replace(href)
+    }
+  }, true)
+
+  // 9. 键盘浮在页面上面，不再挤压整页重新排版（安卓 Chrome）；底部面板只平移让出位置
+  var vk = navigator.virtualKeyboard
+  if (vk) {
+    try { vk.overlaysContent = true } catch (e) {}
+    vk.addEventListener('geometrychange', function () {
+      var h = vk.boundingRect.height
+      root.classList.toggle('pc-kb-open', h > 0)
+      var el = document.activeElement
+      if (!h || !el || !el.matches || !el.matches('input, textarea, [contenteditable]')) return
+      if (el.closest('dialog.sheet')) return
+      var r = el.getBoundingClientRect()
+      if (r.bottom > window.innerHeight - h - 12 || r.top < 0) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
+  }
+
+  // 10. 刚打开应用时，等首屏的照片都解码好再显示
+  if (root.classList.contains('pc-booting')) {
+    var bootStart = performance.now()
+    var bootCheck = function () {
+      var t = performance.now() - bootStart
+      var main = document.querySelector('#app main')
+      var photos = main ? main.querySelectorAll('.photo') : []
+      var vh = window.innerHeight, seen = 0, done = true, imgs = []
+      for (var i = 0; i < photos.length; i++) {
+        var r = photos[i].getBoundingClientRect()
+        if (r.bottom < 0 || r.top > vh || !r.width) continue
+        seen++
+        var img = photos[i].querySelector('img')
+        if (!img && photos[i].textContent.trim()) continue
+        if (!img || !img.complete || !img.naturalWidth) { done = false; break }
+        imgs.push(img)
+      }
+      var loading = main && /正在读取/.test(main.textContent)
+      var show = function () { root.classList.remove('pc-booting') }
+      if (t > 1400) return show()
+      if (main && !loading && seen && done) {
+        Promise.all(imgs.map(function (im) { return im.decode().catch(function () {}) })).then(function () { requestAnimationFrame(show) })
+        setTimeout(show, 300)
+        return
+      }
+      if (main && !loading && !seen && t > 450) return show()
+      requestAnimationFrame(bootCheck)
+    }
+    requestAnimationFrame(bootCheck)
+  }
+
   var pending = false
   new MutationObserver(function () {
     if (pending) return
