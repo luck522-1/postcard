@@ -373,3 +373,7 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 #app{transition:opacity .16s ease-out}
 .pc-booting #app{opacity:0;animation:pc-boot-failsafe 0s 1.6s forwards}
 @keyframes pc-boot-failsafe{to{opacity:1}}
+
+/* 换页不抖：新页面直接出现，里面的卡片不播放位移和缩放过渡 */
+.page-forward-enter-from,.page-back-enter-from{transform:none}
+.pc-entering main *{transition:none!important}
