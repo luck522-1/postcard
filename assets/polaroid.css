@@ -328,3 +328,5 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 /* 照片的胶片色调：原来给每张照片加 saturate/contrast 滤镜（大图逐像素重算），改成一层极淡的暖灰遮罩 */
 .instant-framed .instant-photo img{filter:none}
 .instant-framed .instant-photo:after{background-color:#7d6f6314}
+/* 拿起的明信片轻轻摇两下就停，不再无限循环（省电、少发热） */
+.instant-framed .memory-active .memory-sway:not(:has(.memory-dragging)){animation-iteration-count:2}

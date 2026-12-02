@@ -115,6 +115,19 @@
   }
   window.addEventListener('resize', function () { requestAnimationFrame(fitNotes) })
 
+  // 5. 生僻字的手写字体（hand-b，约 1MB）在空闲时提前下载，避免第一次出现时文字闪一下
+  function prefetchHandFont() {
+    if (!document.fonts || !document.fonts.load || root.classList.contains('plain-font')) return
+    var c = navigator.connection
+    if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))) return
+    document.fonts.load('16px "Postcard Hand"', '\u4E11\u4E18').catch(function () {})
+  }
+  function whenIdle(fn) {
+    if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 8000 })
+    else setTimeout(fn, 3000)
+  }
+  window.addEventListener('load', function () { setTimeout(function () { whenIdle(prefetchHandFont) }, 5000) })
+
   var pending = false
   new MutationObserver(function () {
     if (pending) return
