@@ -1,5 +1,5 @@
-const version = 'polaroid-2026-11-30-7'
-const paths = ["assets/index-5hk1ImBL.js","assets/index-BZOwHzFu.css","assets/polaroid.css","assets/hand-a.woff2","assets/polaroid.js","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
+const version = 'polaroid-2026-12-02-duplex-8'
+const paths = ["assets/index-duplex-277e435c.js","assets/index-BZOwHzFu.css","assets/polaroid.css","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'
 const cacheName = prefix + version
@@ -8,7 +8,26 @@ const urls = new Set(paths.map(path => new URL(path, scope).href))
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName)
-    await cache.addAll([...urls].map(url => new Request(url, { cache: 'reload' })))
+    // 带哈希的文件和字体、图标不会变：从旧缓存直接复制，更新时只下载真正变了的几个小文件，弱网也能很快装好
+    const old = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== cacheName)
+    const fixed = /\/(index-[^/]+|hand-[ab]\.woff2|icon-[^/]+\.png)$/
+    await Promise.all([...urls].map(async url => {
+      if (fixed.test(url)) {
+        for (const key of old) {
+          const hit = await (await caches.open(key)).match(url)
+          if (hit) return cache.put(url, hit)
+        }
+      }
+      // 生僻字字体较大，网不好时先跳过，之后用到时再存
+      const optional = url.endsWith('/hand-b.woff2')
+      try {
+        const res = await fetch(new Request(url, { cache: 'reload' }))
+        if (!res.ok) throw new Error('precache ' + url + ' ' + res.status)
+        await cache.put(url, res)
+      } catch (error) {
+        if (!optional) throw error
+      }
+    }))
   })())
 })
 
@@ -35,7 +54,11 @@ self.addEventListener('fetch', event => {
   const key = isAppPage ? new URL('index.html', scope).href : request.url
   event.respondWith((async () => {
     const cache = await caches.open(cacheName)
-    return (await cache.match(key)) || fetch(request)
+    const hit = await cache.match(key)
+    if (hit) return hit
+    const res = await fetch(request)
+    if (res.ok && !isAppPage) event.waitUntil(cache.put(key, res.clone()).catch(() => {}))
+    return res
   })())
 })
 
