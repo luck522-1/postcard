@@ -330,3 +330,6 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 .instant-framed .instant-photo:after{background-color:#7d6f6314}
 /* 拿起的明信片轻轻摇两下就停，不再无限循环（省电、少发热） */
 .instant-framed .memory-active .memory-sway:not(:has(.memory-dragging)){animation-iteration-count:2}
+/* 双面明信片：正面也铺满整张卡，和背面对齐（像一张真正的明信片，不再一面有相纸白边一面没有） */
+.detail .flip-free .card-front:not(.card-photo-back){border-width:0;border-radius:3px;background:#f4eee2}
+.detail .flip-free .card-front .detail-image-mat{border-radius:inherit}
