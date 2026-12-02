@@ -311,3 +311,10 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 .draft-pair-hint{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .draft-pair-hint p{margin:0;flex:1 1 14rem;font-size:13.5px;opacity:.75}
 @media (prefers-reduced-motion:reduce){.drafts .draft-card{transition:none}}
+
+/* 详情页放大：不再被卡片边框裁住，像看原图一样铺开 */
+.detail-photo-area:has(.is-zoomed){z-index:20}
+.detail-frame.is-zoomed{z-index:20}
+.detail-frame.is-zoomed .card-face{overflow:visible;border-color:transparent;background:transparent;box-shadow:none}
+.detail-frame.is-zoomed .detail-image-mat{box-shadow:none}
+.detail .card-face{transition:border-color .25s,background-color .25s,box-shadow .25s}
