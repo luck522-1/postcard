@@ -282,7 +282,7 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 /* ===== 双面明信片：上传正反面合成一张，背面照片替换手写背面，自由 3D 翻面 ===== */
 .flip-card.flip-free,.flip-card.flip-free.flipped{transition:none;touch-action:none;will-change:transform;cursor:grab}
 .flip-card.flip-free:active{cursor:grabbing}
-.flip-free .card-face{filter:brightness(calc(1 - var(--flip-edge,0) * .32))}
+.flip-free .card-face{opacity:calc(1 - var(--flip-edge,0) * .34)}
 .detail .card-photo-back{transform:rotateY(180deg);border:0;border-radius:3px;background:#f4eee2}
 .detail .card-photo-back .detail-image-mat{border-radius:inherit}
 .card-photo-back .detail-image-mat{container-type:size}
@@ -318,3 +318,13 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 .detail-frame.is-zoomed .card-face{overflow:visible;border-color:transparent;background:transparent;box-shadow:none}
 .detail-frame.is-zoomed .detail-image-mat{box-shadow:none}
 .detail .card-face{transition:border-color .25s,background-color .25s,box-shadow .25s}
+
+/* ===== 安卓流畅度：去掉实时毛玻璃（每帧都要重算模糊），换成几乎不透明的纯色，外观基本不变 ===== */
+.bottom-nav:before,.detail-toolbar,.gallery-tools,.home-compact,.duplex-mark{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.bottom-nav:before{background:color-mix(in srgb,var(--glass) 40%,var(--bg))}
+.detail-toolbar{background:color-mix(in srgb,var(--detail-glass) 50%,var(--detail-bg))}
+.home-compact{background:color-mix(in srgb,var(--bg) 97%,transparent)}
+.duplex-mark{background:#2a2320cc}
+/* 照片的胶片色调：原来给每张照片加 saturate/contrast 滤镜（大图逐像素重算），改成一层极淡的暖灰遮罩 */
+.instant-framed .instant-photo img{filter:none}
+.instant-framed .instant-photo:after{background-color:#7d6f6314}
