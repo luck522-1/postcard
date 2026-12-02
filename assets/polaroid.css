@@ -331,5 +331,16 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 /* 拿起的明信片轻轻摇两下就停，不再无限循环（省电、少发热） */
 .instant-framed .memory-active .memory-sway:not(:has(.memory-dragging)){animation-iteration-count:2}
 /* 双面明信片：正面也铺满整张卡，和背面对齐（像一张真正的明信片，不再一面有相纸白边一面没有） */
-.detail .flip-free .card-front:not(.card-photo-back){border-width:0;border-radius:3px;background:#f4eee2}
-.detail .flip-free .card-front .detail-image-mat{border-radius:inherit}
+.detail .flip-duplex .card-front:not(.card-photo-back){border-width:0;border-radius:3px;background:#f4eee2}
+.detail .flip-duplex .card-front .detail-image-mat{border-radius:inherit}
+
+/* ===== 详情页左右翻页：像系统相册一样，相邻两张并排跟手移动 ===== */
+/* 旁边那张和当前这张长得一模一样（同样的相纸边框、不透明、不缩小），滑过来时无缝衔接 */
+.detail .detail-neighbor{opacity:1;box-sizing:border-box;border-color:#fdfbf6;border-width:14px 14px 56px;border-radius:2px;background:var(--print-paper,#fdfbf6)!important;
+  box-shadow:inset 0 1px 0 #fff,0 0 0 .5px #00000026,0 30px 60px -20px #000000b3,0 4px 10px #0000004d}
+.detail .detail-neighbor.nb-duplex{border-width:0;border-radius:3px;background:#f4eee2!important}
+.detail .detail-neighbor .photo{border-radius:1px;box-shadow:inset 0 0 0 1px #0000001f}
+/* 下滑关闭时，按钮和文字跟着淡出，只剩照片 */
+.detail :is(.detail-top,.detail-bottom,.detail-caption,.detail-image-actions){opacity:var(--pc-chrome,1)}
+.flip-card.flip-free,.flip-card.flip-free.flipped{cursor:grab}
+.flip-card.flip-free:active{cursor:grabbing}

@@ -50,8 +50,18 @@
   // 3. 大图页向下滑动关闭，单手更好操作
   var drag = null
   function stage() { return document.querySelector('dialog.detail[open] .detail-photo-area') }
+  function detailDialog() { return document.querySelector('dialog.detail[open]') }
+  function fadeDialog(p, animate) {
+    var d = detailDialog()
+    if (!d) return
+    d.style.transition = animate ? 'background-color .28s cubic-bezier(.2,.8,.2,1)' : ''
+    if (p == null) { d.style.removeProperty('background'); d.style.removeProperty('--pc-chrome'); return }
+    d.style.background = 'rgb(26 21 19 / ' + (1 - p * 0.92).toFixed(3) + ')'
+    d.style.setProperty('--pc-chrome', Math.max(0, 1 - p * 2.2).toFixed(3))
+  }
   function resetStage(animate) {
     var s = stage()
+    fadeDialog(null, animate)
     if (!s) return
     s.style.transition = animate ? 'transform .28s cubic-bezier(.2,.8,.2,1), opacity .28s' : ''
     s.style.transform = ''
@@ -75,8 +85,11 @@
     var s = stage()
     if (!s) return
     s.style.transition = ''
-    s.style.transform = 'translateY(' + dy * 0.6 + 'px) scale(' + Math.max(0.86, 1 - dy / 1600) + ')'
-    s.style.opacity = String(Math.max(0.5, 1 - dy / 700))
+    // 像系统相册：照片跟着手指走（也能左右偏），越往下越小，背景渐渐透出收藏册
+    var p = Math.max(0, Math.min(1, dy / 380))
+    s.style.transform = 'translate(' + dx * 0.9 + 'px,' + dy * 0.9 + 'px) scale(' + Math.max(0.62, 1 - p * 0.38) + ')'
+    s.style.opacity = ''
+    fadeDialog(p, false)
   }, true)
   function end(e) {
     if (!drag || e.pointerId !== drag.id) return
