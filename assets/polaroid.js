@@ -257,6 +257,18 @@
     requestAnimationFrame(bootCheck)
   }
 
+  // 11. 换页时先关掉页面里的过渡动画一小会儿，避免卡片从初始位置滑到最终位置造成抖动和放大
+  var lastPage = null, enterTimer = 0
+  new MutationObserver(function () {
+    var main = document.querySelector('#app main')
+    var page = main && main.firstElementChild
+    if (!page || page === lastPage) return
+    lastPage = page
+    root.classList.add('pc-entering')
+    clearTimeout(enterTimer)
+    enterTimer = setTimeout(function () { root.classList.remove('pc-entering') }, 600)
+  }).observe(document.getElementById('app') || document.documentElement, { childList: true, subtree: true })
+
   var pending = false
   new MutationObserver(function () {
     if (pending) return
