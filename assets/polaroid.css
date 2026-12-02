@@ -364,3 +364,12 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 .sheet[open]{will-change:transform}
 .page-forward-leave-to,.page-back-leave-to{opacity:1;transform:none}
 .sheet:focus{outline:none}
+
+/* 键盘弹出时底部面板跟着上移（只做平移，不重排整页） */
+.sheet{translate:0 calc(-1 * env(keyboard-inset-height,0px));transition:translate .24s cubic-bezier(.2,.8,.2,1)}
+.pc-kb-open .sheet{max-height:calc(100dvh - env(keyboard-inset-height,0px) - 24px)}
+
+/* 刚打开应用：等首屏照片都准备好再一次性显示，不再一块一块地闪出来 */
+#app{transition:opacity .16s ease-out}
+.pc-booting #app{opacity:0;animation:pc-boot-failsafe 0s 1.6s forwards}
+@keyframes pc-boot-failsafe{to{opacity:1}}
