@@ -359,7 +359,7 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 .page-forward-enter-from{transform:translate(10px)}
 .page-back-enter-from{transform:translate(-10px)}
 /* 从缩略图放大进入详情时，系统过渡已经做完动画，不再叠一次淡入 */
-@supports (view-transition-name:a){.detail[open]:not(.shared-entry){animation:none}}
+@supports (view-transition-name:a){.detail[open]:not(.shared-entry):not(.detail-exit){animation:none}}
 /* 弹出键盘时面板动画走合成层 */
 .sheet[open]{will-change:transform}
 .page-forward-leave-to,.page-back-leave-to{opacity:1;transform:none}
