@@ -344,3 +344,6 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 .detail :is(.detail-top,.detail-bottom,.detail-caption,.detail-image-actions){opacity:var(--pc-chrome,1)}
 .flip-card.flip-free,.flip-card.flip-free.flipped{cursor:grab}
 .flip-card.flip-free:active{cursor:grabbing}
+
+/* 底部导航隐藏时，只有底部一条用来唤出导航，其他地方的点按照常生效 */
+.nav-wake{inset:auto 0 0 0;height:calc(84px + env(safe-area-inset-bottom,0px))}
