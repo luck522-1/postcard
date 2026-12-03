@@ -220,7 +220,7 @@
       root.classList.toggle('pc-kb-open', h > 0)
       var el = document.activeElement
       if (!h || !el || !el.matches || !el.matches('input, textarea, [contenteditable]')) return
-      if (el.closest('dialog.sheet')) return
+      if (el.closest('dialog.sheet, .pcf-root')) return
       var r = el.getBoundingClientRect()
       if (r.bottom > window.innerHeight - h - 12 || r.top < 0) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     })
