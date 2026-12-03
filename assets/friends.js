@@ -452,9 +452,12 @@
         h('div', { class: 'pcf-who' }, avatar(f, 34), h('b', { text: f.name }), h('small', { class: 'pcf-status', text: f.online ? '在线' : (f.status || '') })),
         h('span')),
       h('div', { class: 'pcf-msgs', role: 'log', 'aria-live': 'polite' }),
+      h('button', { type: 'button', class: 'pcf-jump', 'aria-label': '回到最新', onclick: function () { unseen = 0; var b = chatDlg.querySelector('.pcf-msgs'); b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }) } }, h('span'), h('i', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>' })),
       h('div', { class: 'pcf-composer' },
         h('button', { type: 'button', class: 'pcf-icon-btn', 'aria-label': '寄明信片', html: SVG.card, onclick: function () { openPicker(id) } }),
         field)])
+    unseen = 0
+    setupReactions(chatDlg.querySelector('.pcf-msgs'))
     renderMsgs(false)
     if (friendsDlg && friendsDlg.open) friendsDlg.classList.add('pcf-pushed')
     openDialog(chatDlg)
@@ -516,37 +519,132 @@
       h('span', { class: 'pcf-postmark', 'aria-hidden': 'true', html: (m.from === 'me' ? '寄出' : '收到') + '<br>' + fmtDate(m.t).slice(5) }))
     return el
   }
-  function msgEl(m, prev, isNew, hint) {
+  function breaks(a, b) { return !a || !b || a.from !== b.from || a.type === 'sys' || b.type === 'sys' || Math.abs(b.t - a.t) > 5 * 6e4 || a.type === 'card' || b.type === 'card' }
+  function reactBadges(m) {
+    var r = m.reacts || {}, out = []
+    if (r.them) out.push(h('span', { class: 'pcf-react them-r', text: r.them, 'aria-label': '对方回应 ' + r.them }))
+    if (r.me) out.push(h('span', { class: 'pcf-react me-r', text: r.me, 'aria-label': '我的回应 ' + r.me }))
+    return out.length ? h('span', { class: 'pcf-reacts' + (m.from === 'me' ? ' on-left' : ''), 'data-pop': m._pop ? '1' : null }, out) : null
+  }
+  function msgEl(m, prev, next, isNew, hint) {
     if (m.type === 'sys') return h('div', { class: 'pcf-sys', text: m.text })
-    var first = !prev || prev.from !== m.from || prev.type === 'sys' || m.t - prev.t > 5 * 6e4 || prev.type === 'card' || m.type === 'card'
-    var cls = 'pcf-msg ' + m.from + (first ? ' pcf-first' : '') + (isNew ? ' pcf-new' : '')
+    var first = breaks(prev, m), last = breaks(m, next)
+    var cls = 'pcf-msg ' + m.from + (first ? ' pcf-first' : '') + (last ? ' pcf-last' : '') + (isNew ? ' pcf-new' : '') + (m.reacts && (m.reacts.me || m.reacts.them) ? ' has-react' : '')
     var extra = null
     if (m.status === 'failed') extra = h('button', { type: 'button', class: 'pcf-failed', onclick: function () { retry(m) } }, h('i', { text: '!' }), retryFns[m.id] ? '没有寄出，点这里重试' : '没有寄出，点这里删掉')
+    var f = m.from === 'them' ? friend(chatId) : null
+    var face = m.from === 'them' ? h('span', { class: 'pcf-face-slot' }, last && f ? avatar(f, 28) : null) : null
+    var body
     if (m.type === 'card') {
-      var wrap = h('div', { style: { display: 'flex', 'flex-direction': 'column', 'align-items': m.from === 'me' ? 'flex-end' : 'flex-start', 'max-width': '100%', padding: '14px 18px 4px 6px' } },
-        cardEl(m, isNew), extra || (hint && m.status !== 'sending' ? h('small', { class: 'pcf-hint', text: '轻点看大图 · 可以翻到背面' }) : null))
-      return h('div', { class: cls }, wrap)
+      var c = cardEl(m, isNew)
+      c.append(reactBadges(m) || '')
+      body = h('div', { class: 'pcf-cardwrap' }, c, extra)
+    } else {
+      body = h('div', { class: 'pcf-bubble', text: m.text })
+      body.append(reactBadges(m) || '')
+      if (extra) body = h('div', { class: 'pcf-colwrap' }, body, extra)
     }
-    if (extra) return h('div', { class: cls + ' pcf-col' }, h('div', { class: 'pcf-bubble', text: m.text }), extra)
-    return h('div', { class: cls }, h('div', { class: 'pcf-bubble', text: m.text }))
+    var el = h('div', { class: cls, 'data-id': m.id }, face, body)
+    delete m._pop
+    if (m.type === 'card' && hint && !extra && m.status !== 'sending') return [el, h('small', { class: 'pcf-hint ' + m.from, text: '轻点看大图 · 长按可以回应' })]
+    return el
   }
+  var unseen = 0
   function renderMsgs(animateLast) {
     if (!chatDlg || !chatId) return
     var box = chatDlg.querySelector('.pcf-msgs'), list = state.msgs[chatId] || []
-    var nodes = [], prev = null, lastCard = -1
+    var nodes = [], lastCard = -1
     list.forEach(function (m, i) { if (m.type === 'card') lastCard = i })
     list.forEach(function (m, i) {
+      var prev = list[i - 1], next = list[i + 1]
       if (!prev || m.t - prev.t > 30 * 6e4) nodes.push(h('div', { class: 'pcf-sep', text: longTime(m.t) }))
-      nodes.push(msgEl(m, prev, animateLast && i === list.length - 1, i === lastCard))
-      prev = m
+      nodes.push.apply(nodes, [].concat(msgEl(m, prev, (!next || next.t - m.t > 30 * 6e4) ? null : next, animateLast && i === list.length - 1, i === lastCard)))
     })
     var last = list[list.length - 1]
     if (last && last.from === 'me' && (last.status === 'sent' || last.status === 'read')) nodes.push(h('div', { class: 'pcf-receipt', text: last.status === 'read' ? '已读' : '已送达' }))
-    if (typing[chatId]) nodes.push(h('div', { class: 'pcf-msg them pcf-first pcf-typing pcf-new' }, h('div', { class: 'pcf-bubble' }, h('i'), h('i'), h('i'))))
-    var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80
+    if (typing[chatId]) { var tf = friend(chatId); nodes.push(h('div', { class: 'pcf-msg them pcf-first pcf-last pcf-typing pcf-new' }, h('span', { class: 'pcf-face-slot' }, tf ? avatar(tf, 28) : null), h('div', { class: 'pcf-bubble' }, h('i'), h('i'), h('i')))) }
+    var gap = box.scrollHeight - box.scrollTop - box.clientHeight, atBottom = gap < 120
+    var keep = box.scrollTop
     box.replaceChildren.apply(box, nodes)
-    if (atBottom || animateLast) box.scrollTo({ top: box.scrollHeight, behavior: animateLast && !reduced() ? 'smooth' : 'auto' })
+    if (atBottom) { unseen = 0; box.scrollTo({ top: box.scrollHeight, behavior: animateLast && !reduced() ? 'smooth' : 'auto' }) }
+    else {
+      box.scrollTop = keep
+      if (animateLast && last && last.from === 'me') { unseen = 0; box.scrollTo({ top: box.scrollHeight, behavior: reduced() ? 'auto' : 'smooth' }) }
+      else if (animateLast) unseen++
+    }
+    updateJump()
   }
+  function updateJump() {
+    if (!chatDlg) return
+    var box = chatDlg.querySelector('.pcf-msgs'), j = chatDlg.querySelector('.pcf-jump')
+    if (!box || !j) return
+    var far = box.scrollHeight - box.scrollTop - box.clientHeight > 240
+    if (!far) unseen = 0
+    j.classList.toggle('on', far)
+    j.querySelector('span').textContent = unseen ? unseen + ' 条新消息' : ''
+    j.classList.toggle('has-new', !!unseen)
+  }
+
+  // 长按气泡或明信片：像 iMessage 一样点一个表情回应
+  var REACTS = ['❤️', '👍', '😂', '😮', '🥹']
+  var pressT = 0, pressAt = null, swallowClick = 0, reactClose = null
+  function setupReactions(box) {
+    box.addEventListener('pointerdown', function (e) {
+      var t = e.target.closest('.pcf-bubble, .pcf-card'); if (!t || t.closest('.pcf-typing')) return
+      var row = t.closest('.pcf-msg'); if (!row || !row.dataset.id) return
+      pressAt = { x: e.clientX, y: e.clientY }
+      clearTimeout(pressT)
+      t.classList.add('pcf-pressing')
+      var id = row.dataset.id, kind = t.classList.contains('pcf-card') ? '.pcf-card' : '.pcf-bubble'
+      pressT = setTimeout(function () {
+        // 期间聊天可能重画过，按 id 重新找到这条
+        var cur = box.querySelector('[data-id="' + id + '"] ' + kind) || t
+        cur.classList.remove('pcf-pressing'); pressAt = null; swallowClick = Date.now(); openReactBar(cur, id)
+      }, 430)
+    })
+    function cancel(e) {
+      if (!pressAt) return
+      if (e.type === 'pointermove' && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) < 8) return
+      clearTimeout(pressT); pressAt = null
+      var p = box.querySelector('.pcf-pressing'); if (p) p.classList.remove('pcf-pressing')
+    }
+    ;['pointermove', 'pointerup', 'pointercancel'].forEach(function (n) { box.addEventListener(n, cancel) })
+    box.addEventListener('scroll', updateJump, { passive: true })
+    box.addEventListener('click', function (e) {
+      if (Date.now() - swallowClick < 500) { e.preventDefault(); e.stopPropagation(); return }
+      if (reactClose) { e.preventDefault(); e.stopPropagation(); reactClose() }
+    }, true)
+    box.addEventListener('contextmenu', function (e) { if (e.target.closest('.pcf-bubble, .pcf-card')) e.preventDefault() })
+  }
+  function openReactBar(target, id) {
+    var m = (state.msgs[chatId] || []).find(function (x) { return x.id === id }); if (!m) return
+    vibrate(12)
+    var r = target.getBoundingClientRect(), host = chatDlg
+    var shade = h('div', { class: 'pcf-shade' })
+    // 被长按的那条浮到遮罩上面
+    var ghost = target
+    ghost.classList.add('pcf-lifted')
+    var bar = h('div', { class: 'pcf-reactbar', role: 'menu' }, REACTS.map(function (e, i) {
+      return h('button', { type: 'button', role: 'menuitem', class: m.reacts && m.reacts.me === e ? 'on' : null, style: { '--i': i }, text: e, 'aria-label': '回应 ' + e, onclick: function (ev) {
+        ev.stopPropagation()
+        m.reacts = m.reacts || {}
+        m.reacts.me = m.reacts.me === e ? null : e
+        m._pop = true
+        vibrate(8); save(); close(); renderMsgs(false)
+      } })
+    }))
+    var mine = m.from === 'me'
+    var top = r.top - 62
+    if (top < 70) top = r.bottom + 12
+    bar.style.top = top + 'px'
+    if (mine) bar.style.right = Math.max(10, innerWidth - r.right) + 'px'; else bar.style.left = Math.max(10, r.left) + 'px'
+    function close() { reactClose = null; shade.classList.remove('on'); bar.classList.remove('on'); ghost.classList.remove('on'); setTimeout(function () { shade.remove(); bar.remove(); ghost.classList.remove('pcf-lifted') }, 260) }
+    shade.addEventListener('click', function () { if (Date.now() - swallowClick > 450) close() })
+    reactClose = close
+    host.append(shade, bar)
+    requestAnimationFrame(function () { shade.classList.add('on'); bar.classList.add('on'); ghost.classList.add('on') })
+  }
+
   function push(fid, m) {
     m.id = m.id || uid(); m.t = m.t || Date.now()
     var list = state.msgs[fid] || (state.msgs[fid] = [])
@@ -621,6 +719,8 @@
     await wait(1100 + Math.random() * 1200)
     typing[fid] = false; setStatus(fid, f.online ? '在线' : f.status)
     if (what.type === 'card') {
+      var mine = list.filter(function (x) { return x.from === 'me' && x.type === 'card' }).pop()
+      if (mine) { mine.reacts = mine.reacts || {}; mine.reacts.them = '❤️'; mine._pop = true; save(); if (chatId === fid) renderMsgs(false); vibrate(6); await wait(500) }
       push(fid, { from: 'them', type: 'text', text: pick(CARD_REPLIES).replace('%', what.title || '这张') })
       if (Math.random() < 0.45) {
         typing[fid] = true; setStatus(fid, '正在挑一张明信片…'); if (chatId === fid) renderMsgs(false)
@@ -632,6 +732,8 @@
         push(fid, { from: 'them', type: 'card', card: card })
       }
     } else {
+      var lastMine = list.filter(function (x) { return x.from === 'me' && x.type === 'text' }).pop()
+      if (lastMine && Math.random() < 0.35) { lastMine.reacts = lastMine.reacts || {}; lastMine.reacts.them = pick(['👍', '😂', '❤️']); lastMine._pop = true; save(); if (chatId === fid) renderMsgs(false) }
       push(fid, { from: 'them', type: 'text', text: pick(/[?？吗呢]$/.test(what.text) ? ASK_REPLIES : TEXT_REPLIES) })
     }
   }
