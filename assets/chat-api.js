@@ -44,7 +44,8 @@ function requireJpeg(image) {
 }
 
 export function createChatApi(app) {
-  const auth = app.auth();
+  // v3 文档里 auth 是属性（app.auth），旧版本是函数（app.auth()），两种都兼容
+  const auth = typeof app.auth === 'function' ? app.auth() : app.auth;
   const db = app.rdb();
   const storage = app.storage.from(BUCKET);
 

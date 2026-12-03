@@ -1,5 +1,7 @@
 /* 好友 · 聊天 · 寄明信片
- * 目前没有服务器：好友和聊天记录只存在本机（IndexedDB「postcard-friends」），好友的回复由本机模拟。
+ * 两种模式：
+ *  - 接上聊天后端（chat-live.js 给出 window.postcardChatReady）：登录、好友申请、消息和图片都走 chat-api.js，没有自动回复。
+ *  - 没接后端：好友和聊天记录只存在本机（IndexedDB「postcard-friends」），好友的回复由本机模拟。
  * 只读收藏数据（postcard-gallery），从不写入。 */
 (function () {
   'use strict'
@@ -234,11 +236,13 @@
   function save() { clearTimeout(saving); saving = setTimeout(function () { kvPut('kv', 'state', state).catch(function () {}) }, 120) }
 
   async function load() {
+    if (!liveTried) { liveTried = true; await liveBoot() }
     if (state) return state
     var s = null
     try { s = await kvGet('kv', 'state') } catch (e) {}
     if (s && s.friends) {
       state = s
+      hideLive()
       // 旧记录的状态换成新写法；上次没寄完就关掉了应用的，标成未寄出
       Object.keys(state.msgs).forEach(function (k) {
         state.msgs[k].forEach(function (m) {
@@ -271,10 +275,13 @@
     } catch (e) { state.msgs.guo = []; state.msgs.qing = [] }
     state.msgs.lu = [{ id: uid(), from: 'them', type: 'text', text: '周末去看海吗？🌊', t: now - 3 * 864e5 }]
     guo.unread = state.msgs.guo.filter(function (m) { return m.from === 'them' }).length
+    hideLive()
     save()
     return state
   }
-  function friend(id) { return state.friends.find(function (f) { return f.id === id }) }
+  // 真实模式的聊天列表挂在 state.msgs.live，但不让它被存进本机记录
+  function hideLive() { Object.defineProperty(state.msgs, 'live', { value: [], writable: true, enumerable: false, configurable: true }) }
+  function friend(id) { if (id === 'live') return livePeer(); return state.friends.find(function (f) { return f.id === id }) }
   function lastMsg(id) { var l = state.msgs[id] || []; return l[l.length - 1] }
   function preview(m) {
     if (!m) return '还没有聊过，寄一张明信片打个招呼吧'
@@ -283,12 +290,13 @@
     if (m.type === 'sys') return m.text
     return who + m.text
   }
-  function totalUnread() { return state ? state.friends.reduce(function (n, f) { return n + (f.unread || 0) }, 0) : 0 }
+  function totalUnread() { if (L) return L.ov ? (L.ov.unreadCount || 0) + (L.ov.connection === 'incoming' ? 1 : 0) : 0; return state ? state.friends.reduce(function (n, f) { return n + (f.unread || 0) }, 0) : 0 }
 
   // ---------- 图片地址缓存 ----------
   var urls = new Map()
   function mediaUrl(key) {
     if (urls.has(key)) return urls.get(key)
+    if (key.slice(0, 6) === 'cloud:') return cloudUrl(key)
     var p = kvGet('media', key).then(function (b) { return b ? URL.createObjectURL(b) : '' }).catch(function () { return '' })
     urls.set(key, p)
     return p
@@ -389,12 +397,14 @@
       guard(friendsDlg, function () { closeFriends() })
     }
     renderFriends()
+    if (L) livePoll(true)
     friendsDlg.classList.remove('pcf-leaving', 'pcf-pushed')
     openDialog(friendsDlg)
   }
   function closeFriends() { if (friendsDlg) closeDialog(friendsDlg, 260) }
   async function renderFriends() {
     if (!friendsDlg) return
+    if (L) return renderFriendsLive()
     var me = await nickname()
     var list = state.friends.slice().sort(function (a, b) { return ((lastMsg(b) || {}).t || b.addedAt || 0) - ((lastMsg(a) || {}).t || a.addedAt || 0) })
     var scroll = friendsDlg.querySelector('.pcf-scroll'), top = scroll ? scroll.scrollTop : 0
@@ -427,13 +437,15 @@
   async function openChat(id) {
     await load()
     var f = friend(id); if (!f) return
+    if (id === 'live' && L.ov.connection !== 'connected') return openFriends()
     chatId = id
     if (!chatDlg) {
       chatDlg = h('dialog', { class: 'pcf-page pcf-chat pcf-root', 'aria-label': '聊天' })
       guard(chatDlg, closeChat)
       edgeSwipe(chatDlg)
     }
-    f.unread = 0; save(); updateBadge()
+    if (id !== 'live') { f.unread = 0; save() }
+    updateBadge()
     var input = h('input', { type: 'text', placeholder: '写点什么…', enterkeyhint: 'send', maxlength: '500', 'aria-label': '消息',
       oninput: function () { field.classList.toggle('has-text', !!input.value.trim()) },
       onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendText() } } })
@@ -441,6 +453,7 @@
     function sendText() {
       var t = input.value.trim(); if (!t) return
       input.value = ''; field.classList.remove('has-text')
+      if (id === 'live') { liveSendText(t); input.focus(); return }
       push(id, { from: 'me', type: 'text', text: t })
       vibrate(8)
       replyTo(id, { type: 'text', text: t })
@@ -449,7 +462,7 @@
     refill(chatDlg, [
       h('div', { class: 'pcf-chat-top' },
         h('button', { type: 'button', class: 'pcf-icon-btn', 'aria-label': '返回', html: SVG.back, onclick: closeChat }),
-        h('div', { class: 'pcf-who' }, avatar(f, 34), h('b', { text: f.name }), h('small', { class: 'pcf-status', text: f.online ? '在线' : (f.status || '') })),
+        h('div', { class: 'pcf-who' }, avatar(f, 34), h('b', { text: f.name }), h('small', { class: 'pcf-status', text: id === 'live' ? (L.mode === 'mock' ? '演示接口' : '') : f.online ? '在线' : (f.status || '') })),
         h('span')),
       h('div', { class: 'pcf-msgs', role: 'log', 'aria-live': 'polite' }),
       h('button', { type: 'button', class: 'pcf-jump', 'aria-label': '回到最新', onclick: function () { unseen = 0; var b = chatDlg.querySelector('.pcf-msgs'); b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }) } }, h('span'), h('i', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>' })),
@@ -463,12 +476,14 @@
     openDialog(chatDlg)
     var box = chatDlg.querySelector('.pcf-msgs'); box.scrollTop = box.scrollHeight
     renderFriends()
+    if (id === 'live') liveOpenChat()
   }
   function closeChat() {
     if (!chatDlg) return Promise.resolve()
     chatDlg.style.transform = ''
     if (friendsDlg) { friendsDlg.style.transform = ''; friendsDlg.style.removeProperty('--pcf-dim'); friendsDlg.classList.remove('pcf-pushed') }
     chatId = null
+    if (L) livePoll()
     renderFriends()
     return closeDialog(chatDlg, 380)
   }
@@ -511,12 +526,23 @@
     if (c.temp) img.src = c.temp
     else if (c.key) setImg(img, c.key + ':f')
     var sending = m.status === 'sending'
-    var el = h('figure', { class: 'pcf-card' + (tall ? ' tall' : '') + (m.status === 'sending' ? ' is-sending' : '') + (m.status === 'failed' ? ' is-failed' : ''), role: 'button', tabindex: '0', 'aria-label': '看看「' + (c.title || '明信片') + '」', style: { '--r': c.ratio, '--ph': c.color },
+    if (c.photo) {
+      // 普通照片：服务器不记比例，图片到了再按实际比例摆
+      var known = L && L.ratio[c.key]
+      if (known) { c.ratio = known; tall = known < 1 }
+      img.addEventListener('load', function () {
+        var r = img.naturalWidth / img.naturalHeight
+        if (!r || Math.abs(r - c.ratio) < 0.01) return
+        c.ratio = r; if (L) L.ratio[c.key] = r
+        el.style.setProperty('--r', r); el.classList.toggle('tall', r < 1)
+      })
+    }
+    var el = h('figure', { class: 'pcf-card' + (tall ? ' tall' : '') + (c.photo ? ' photo' : '') + (m.status === 'sending' ? ' is-sending' : '') + (m.status === 'failed' ? ' is-failed' : ''), role: 'button', tabindex: '0', 'aria-label': '看看「' + (c.title || '明信片') + '」', style: { '--r': c.ratio, '--ph': c.color },
       onclick: function () { if (m.status === 'failed') retry(m); else if (!sending && c.key) openViewer(m, el) } },
       h('div', { class: 'pcf-ph' }, img, c.back ? h('span', { class: 'pcf-duplex', text: '双面' }) : null,
-        sending ? h('span', { class: 'pcf-sending' }, h('i'), '正在寄出…') : null),
-      h('figcaption', null, h('b', { text: c.title || '无题' }), h('small', { text: c.date })),
-      h('span', { class: 'pcf-postmark', 'aria-hidden': 'true', html: (m.from === 'me' ? '寄出' : '收到') + '<br>' + fmtDate(m.t).slice(5) }))
+        sending ? h('span', { class: 'pcf-sending' }, h('i'), m.phase === 'uploading' ? '正在上传…' : '正在寄出…') : null),
+      c.photo ? null : h('figcaption', null, h('b', { text: c.title || '无题' }), h('small', { text: c.date })),
+      c.photo ? null : h('span', { class: 'pcf-postmark', 'aria-hidden': 'true' }, m.from === 'me' ? '寄出' : '收到', h('br'), fmtDate(m.t).slice(5)))
     return el
   }
   function breaks(a, b) { return !a || !b || a.from !== b.from || a.type === 'sys' || b.type === 'sys' || Math.abs(b.t - a.t) > 5 * 6e4 || a.type === 'card' || b.type === 'card' }
@@ -531,7 +557,7 @@
     var first = breaks(prev, m), last = breaks(m, next)
     var cls = 'pcf-msg ' + m.from + (first ? ' pcf-first' : '') + (last ? ' pcf-last' : '') + (isNew ? ' pcf-new' : '') + (m.reacts && (m.reacts.me || m.reacts.them) ? ' has-react' : '')
     var extra = null
-    if (m.status === 'failed') extra = h('button', { type: 'button', class: 'pcf-failed', onclick: function () { retry(m) } }, h('i', { text: '!' }), retryFns[m.id] ? '没有寄出，点这里重试' : '没有寄出，点这里删掉')
+    if (m.status === 'failed') extra = h('button', { type: 'button', class: 'pcf-failed', onclick: function () { retry(m) } }, h('i', { text: '!' }), (retryFns[m.id] || m.live) ? '没有寄出，点这里重试' : '没有寄出，点这里删掉')
     var f = m.from === 'them' ? friend(chatId) : null
     var face = m.from === 'them' ? h('span', { class: 'pcf-face-slot' }, last && f ? avatar(f, 28) : null) : null
     var body
@@ -540,13 +566,13 @@
       c.append(reactBadges(m) || '')
       body = h('div', { class: 'pcf-cardwrap' }, c, extra)
     } else {
-      body = h('div', { class: 'pcf-bubble', text: m.text })
+      body = h('div', { class: 'pcf-bubble' + (m.status === 'sending' ? ' is-sending' : ''), text: m.text })
       body.append(reactBadges(m) || '')
       if (extra) body = h('div', { class: 'pcf-colwrap' }, body, extra)
     }
     var el = h('div', { class: cls, 'data-id': m.id }, face, body)
     delete m._pop
-    if (m.type === 'card' && hint && !extra && m.status !== 'sending') return [el, h('small', { class: 'pcf-hint ' + m.from, text: '轻点看大图 · 长按可以回应' })]
+    if (m.type === 'card' && hint && !extra && m.status !== 'sending') return [el, h('small', { class: 'pcf-hint ' + m.from, text: chatId === 'live' ? '轻点看大图' : '轻点看大图 · 长按可以回应' })]
     return el
   }
   var unseen = 0
@@ -561,7 +587,9 @@
       nodes.push.apply(nodes, [].concat(msgEl(m, prev, (!next || next.t - m.t > 30 * 6e4) ? null : next, animateLast && i === list.length - 1, i === lastCard)))
     })
     var last = list[list.length - 1]
+    if (chatId === 'live' && L && L.more) nodes.unshift(h('button', { type: 'button', class: 'pcf-older', text: L.loadingOld ? '正在加载…' : '查看更早的消息', onclick: liveOlder }))
     if (last && last.from === 'me' && (last.status === 'sent' || last.status === 'read')) nodes.push(h('div', { class: 'pcf-receipt', text: last.status === 'read' ? '已读' : '已送达' }))
+    else if (last && last.from === 'me' && last.live && last.status === 'sending' && last.type === 'text') nodes.push(h('div', { class: 'pcf-receipt', text: '正在发送…' }))
     if (typing[chatId]) { var tf = friend(chatId); nodes.push(h('div', { class: 'pcf-msg them pcf-first pcf-last pcf-typing pcf-new' }, h('span', { class: 'pcf-face-slot' }, tf ? avatar(tf, 28) : null), h('div', { class: 'pcf-bubble' }, h('i'), h('i'), h('i')))) }
     var gap = box.scrollHeight - box.scrollTop - box.clientHeight, atBottom = gap < 120
     var keep = box.scrollTop
@@ -590,6 +618,7 @@
   var pressT = 0, pressAt = null, swallowClick = 0, reactClose = null
   function setupReactions(box) {
     box.addEventListener('pointerdown', function (e) {
+      if (chatId === 'live') return
       var t = e.target.closest('.pcf-bubble, .pcf-card'); if (!t || t.closest('.pcf-typing')) return
       var row = t.closest('.pcf-msg'); if (!row || !row.dataset.id) return
       pressAt = { x: e.clientX, y: e.clientY }
@@ -609,7 +638,7 @@
       var p = box.querySelector('.pcf-pressing'); if (p) p.classList.remove('pcf-pressing')
     }
     ;['pointermove', 'pointerup', 'pointercancel'].forEach(function (n) { box.addEventListener(n, cancel) })
-    box.addEventListener('scroll', updateJump, { passive: true })
+    box.addEventListener('scroll', function () { updateJump(); if (chatId === 'live' && box.scrollTop < 60) liveOlder() }, { passive: true })
     box.addEventListener('click', function (e) {
       if (Date.now() - swallowClick < 500) { e.preventDefault(); e.stopPropagation(); return }
       if (reactClose) { e.preventDefault(); e.stopPropagation(); reactClose() }
@@ -696,6 +725,7 @@
     if (box) box.scrollTo({ top: box.scrollHeight, behavior: reduced() ? 'auto' : 'smooth' })
   }
   function retry(m) {
+    if (m.live) { vibrate(8); liveRetry(m.cid); return }
     var fn = retryFns[m.id]
     if (fn) { vibrate(8); fn(); return }
     // 应用重开后原图已经不在内存里了，只能删掉这条
@@ -870,6 +900,23 @@
       sendBtn.disabled = true
       var picked = grid.querySelector('.pcf-pick.on'), r = picked && picked.getBoundingClientRect()
       var text = note.value.trim(), pending, make
+      if (fid === 'live') {
+        if (chosen === 'album' && !album[1]) {
+          var one = album[0]
+          await d.closeSheet()
+          if (r) await flyUp(picked, r)
+          liveSendPhoto(one, text)
+        } else if (chosen === 'album') {
+          var two = album
+          await d.closeSheet()
+          openCompose({ front: function () { return shrinkJpeg(two[0], 0) }, back: function () { return shrinkJpeg(two[1], 0) }, title: '', note: '', place: '', date: fmtDate(two[0].lastModified || Date.now()), text: text })
+        } else {
+          var cid = chosen
+          await d.closeSheet()
+          openCompose(collectionSource(cid, text))
+        }
+        return
+      }
       if (chosen === 'album') {
         var files = album
         pending = { temp: albumPreview ? URL.createObjectURL(albumPreview.blob) : '', title: '随手拍', date: fmtDate(Date.now()), ratio: albumPreview ? albumPreview.w / albumPreview.h : await ratioOf(files[0]), color: '#c9bbae', back: !!files[1] }
@@ -902,6 +949,12 @@
   // 从详情页寄给好友
   async function openShare(cardId, frame) {
     await load()
+    if (L) {
+      if (!L.ov) { toast('先登录聊天账号', '去登录', function () { openFriends() }); return }
+      if (L.ov.connection !== 'connected') { toast('还没有好友，先加一位', '去加好友', function () { openFriends() }); return }
+      openCompose(collectionSource(cardId, ''))
+      return
+    }
     var cards = await gallery(function (d) { return gGet(d, 'postcards', cardId).then(function (c) { return c ? gGet(d, 'thumbs', cardId).then(function (t) { c._thumb = t; return c }) : null }) }).catch(function () { return null })
     if (!cards) { toast('找不到这张明信片'); return }
     var c = cards, to = null
@@ -963,17 +1016,18 @@
     var w = Math.min(maxW, maxH * c.ratio), hh = w / c.ratio
     var front = h('img', { alt: c.title || '', draggable: 'false' }); setImg(front, c.key + ':f')
     var back
-    if (c.back) { back = h('img', { alt: '背面', draggable: 'false' }); setImg(back, c.key + ':b') }
+    if (c.photo) back = null
+    else if (c.back) { back = h('img', { alt: '背面', draggable: 'false' }); setImg(back, c.key + ':b') }
     else {
       var stampImg = h('img', { alt: '' }); setImg(stampImg, c.key + ':f')
       var from = m.from === 'me' ? me : f.name, to = m.from === 'me' ? f.name : me
       back = h('div', { class: 'pcf-paper' },
         h('div', { class: 'pcf-paper-note', text: c.note || (m.from === 'me' ? '（这张没有写留言）' : '') }),
-        h('div', { class: 'pcf-paper-side' }, h('span', { class: 'pcf-stamp' }, stampImg), h('span', { class: 'pcf-postmark', html: c.date.slice(0, 4) + '<br>' + c.date.slice(5) }),
+        h('div', { class: 'pcf-paper-side' }, h('span', { class: 'pcf-stamp' }, stampImg), h('span', { class: 'pcf-postmark' }, (c.date || '').slice(0, 4), h('br'), (c.date || '').slice(5)),
           h('p', { text: 'To ' + (to || '') }), h('p', { text: c.place || '' }), h('p', { text: 'From ' + (from || '') })))
     }
-    var flip = h('div', { class: 'pcf-v-flip' }, h('div', { class: 'pcf-face front' }, front), h('div', { class: 'pcf-face back' }, back))
-    function toggle() { flip.classList.toggle('flipped'); vibrate(6) }
+    var flip = h('div', { class: 'pcf-v-flip' }, h('div', { class: 'pcf-face front' }, front), back ? h('div', { class: 'pcf-face back' }, back) : null)
+    function toggle() { if (!back) return; flip.classList.toggle('flipped'); vibrate(6) }
     flip.addEventListener('click', toggle)
     var stage = h('div', { class: 'pcf-v-stage', style: { '--vw': w + 'px', '--vh': hh + 'px' } }, flip)
     viewer.style.setProperty('--vw', w + 'px'); viewer.style.setProperty('--vh', hh + 'px')
@@ -981,8 +1035,8 @@
       h('button', { type: 'button', class: 'pcf-icon-btn pcf-v-close', 'aria-label': '关闭', html: SVG.back, onclick: closeViewer }),
       h('p', { class: 'pcf-v-from', text: (m.from === 'me' ? '寄给 ' + (f.name || '') : (f.name || '') + ' 寄来的') + ' · ' + longTime(m.t) }),
       stage,
-      h('div', { class: 'pcf-v-title', text: c.title || '无题' }, h('small', { text: c.date + (c.place ? ' · ' + c.place : '') })),
-      h('button', { type: 'button', class: 'pcf-v-btn', html: SVG.flip + '翻面', onclick: toggle })])
+      c.photo ? h('div', { class: 'pcf-v-title', text: '照片' }) : h('div', { class: 'pcf-v-title', text: c.title || '无题' }, h('small', { text: (c.date || '') + (c.place ? ' · ' + c.place : '') })),
+      back ? h('button', { type: 'button', class: 'pcf-v-btn', html: SVG.flip + '翻面', onclick: toggle }) : ''])
     // 下滑关闭
     var g = null
     stage.addEventListener('pointerdown', function (e) { g = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false } })
@@ -1050,6 +1104,496 @@
     if (action) toastEl.append(h('button', { type: 'button', text: action + ' ›', onclick: function () { toastLayer.hide(); fn() } }))
     toastLayer.show()
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastLayer.hide() }, action ? 3600 : 2200)
+  }
+
+  // ---------- 接上聊天后端（真实 CloudBase 或 ?chat=mock 模拟接口） ----------
+  // L.server：服务器上的消息（按 id 升序）；L.pending：还没被服务器收下的本机发送
+  var L = null, liveTried = false
+  var ERR = {
+    AUTH_INVALID_CREDENTIALS: '用户名或密码不对',
+    AUTH_SESSION_MISSING: '登录已过期，请重新登录',
+    CHAT_ACCESS_DENIED: '这个账号不在聊天名单里',
+    CHAT_FRIEND_REQUIRED: '你们还不是好友',
+    CHAT_OWN_CODE: '这是你自己的好友码哦',
+    CHAT_CODE_UNKNOWN: '没有找到这个好友码',
+    CHAT_REQUEST_NOT_INCOMING: '这条好友申请已经不在了',
+    CHAT_REQUEST_ALREADY_ACCEPTED: '你们已经是好友了',
+    CHAT_INVALID_MESSAGE: '消息格式不对',
+    CHAT_INVALID_MEDIA: '图片格式不对',
+    CHAT_INVALID_POSTCARD: '明信片信息不完整',
+    CHAT_RETRY_MISMATCH: '内容和上次发送的不一致，请重新发送',
+    CHAT_UPLOAD_INCOMPLETE: '图片还没传完，请重试',
+    CHAT_IMAGE_UNSUPPORTED: '只能寄 JPEG 图片',
+    CHAT_IMAGE_TOO_LARGE: '图片太大了（超过 2 MB）',
+    CHAT_SDK_LOAD_FAILED: '聊天服务没能加载，请检查网络后刷新',
+    NETWORK_ERROR: '网络不太好，请稍后再试'
+  }
+  function errText(e) {
+    var code = (e && (e.code || e.message)) || ''
+    if (ERR[code]) return ERR[code]
+    for (var k in ERR) if (code.indexOf(k) >= 0) return ERR[k]
+    if (/network|fetch|timeout|offline/i.test(code)) return ERR.NETWORK_ERROR
+    return code ? '出了点问题（' + String(code).slice(0, 40) + '）' : '出了点问题，请稍后再试'
+  }
+  function errCode(e) { return (e && (e.code || e.message)) || '' }
+  // 消息 id 是十进制字符串，可能超过 JS 安全整数，按长度再按字典序比
+  function cmp(a, b) { a = String(a || '0'); b = String(b || '0'); return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0) }
+
+  async function liveBoot() {
+    var ready = window.postcardChatReady
+    if (!ready) {
+      // chat-live.js 是模块脚本，可能比本文件晚一点执行
+      await wait(0)
+      if (document.readyState === 'loading') await new Promise(function (r) { document.addEventListener('DOMContentLoaded', r, { once: true }) })
+      ready = window.postcardChatReady
+    }
+    var r = null
+    try { r = ready ? await ready : null } catch (e) { r = null }
+    if (!r) return
+    L = { mode: r.mode, api: r.api, newId: r.newClientId, error: r.error, ov: null, signedIn: false, server: [], pending: [], ratio: {}, paths: {}, lastId: null, firstId: null, more: false, loaded: false, timer: 0, polling: false, loadingOld: false }
+    if (r.mode === 'error') return
+    try {
+      L.signedIn = await L.api.isSignedIn()
+      if (L.signedIn) await liveOverview()
+    } catch (e) { L.bootError = errText(e); if (errCode(e) === 'CHAT_ACCESS_DENIED') L.denied = true }
+    if (L.ov) await liveLoadPending()
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) livePoll(true) })
+    addEventListener('online', function () { livePoll(true) })
+    livePoll()
+  }
+  async function liveOverview() {
+    var prev = L.ov
+    L.ov = await L.api.getOverview()
+    L.signedIn = true
+    // 不在聊天页时，有新消息就弹一条通知
+    if (prev && L.ov.unreadCount > prev.unreadCount && chatId !== 'live' && L.ov.peer) banner(livePeer(), '发来 ' + (L.ov.unreadCount - prev.unreadCount) + ' 条新消息')
+    if (prev && prev.connection !== 'incoming' && L.ov.connection === 'incoming' && L.ov.peer) banner(livePeer(), '想加你为好友')
+    if (prev && prev.connection === 'outgoing' && L.ov.connection === 'connected') banner(livePeer(), '通过了你的好友申请')
+    if (prev && prev.peerReadThrough !== L.ov.peerReadThrough && chatId === 'live') liveBuild(false)
+    updateBadge()
+    return L.ov
+  }
+  function livePeer() {
+    if (!L || !L.ov || !L.ov.peer) return null
+    var p = L.ov.peer, n = 0
+    for (var i = 0; i < p.id.length; i++) n = (n * 31 + p.id.charCodeAt(i)) >>> 0
+    return { id: 'live', name: p.name || '好友', hue: n % 360, online: false, status: '' }
+  }
+
+  // 轮询：页面可见时，聊天页每 5 秒取新消息，好友页每 5 秒、其他时候每 30 秒看一下概况
+  function livePoll(now) {
+    if (!L || !L.signedIn) return
+    clearTimeout(L.timer)
+    if (document.hidden) return
+    var fast = chatId === 'live' || (friendsDlg && friendsDlg.open)
+    L.timer = setTimeout(liveTick, now ? 0 : fast ? 5000 : 30000)
+  }
+  async function liveTick() {
+    if (!L || !L.signedIn || L.polling) return
+    L.polling = true
+    try {
+      var before = JSON.stringify(L.ov)
+      await liveOverview()
+      if (chatId === 'live' && L.ov.connection === 'connected') await liveFetchNew()
+      if (friendsDlg && friendsDlg.open && chatId !== 'live' && before !== JSON.stringify(L.ov) && !typingIn(friendsDlg)) renderFriends()
+    } catch (e) {
+      if (errCode(e) === 'AUTH_SESSION_MISSING') { liveSignedOut(); toast('登录已过期，请重新登录') }
+    }
+    L.polling = false
+    livePoll()
+  }
+
+  // 消息
+  function liveAdd(items) {
+    var have = {}, changed = false
+    L.server.forEach(function (m) { have[m.id] = true })
+    items.forEach(function (m) {
+      if (!have[m.id]) { L.server.push(m); have[m.id] = true; changed = true }
+      if (m.media) { L.paths['cloud:' + m.id + ':f'] = m.media.front; if (m.media.back) L.paths['cloud:' + m.id + ':b'] = m.media.back }
+      // 服务器已经收下的发送，从待发里拿掉（防止重复显示）
+      var p = L.pending.find(function (x) { return x.cid === m.clientId && m.senderId === L.ov.me.id })
+      if (p) liveDropPending(p, m)
+    })
+    if (changed) L.server.sort(function (a, b) { return cmp(a.id, b.id) })
+    if (L.server.length) { L.firstId = L.server[0].id; L.lastId = L.server[L.server.length - 1].id }
+    return changed
+  }
+  async function liveFetchNew() {
+    if (!L.loaded) return
+    var got = false, more = true, guard = 0
+    while (more && guard++ < 20) {
+      var r = await L.api.listMessages({ after: L.lastId || '0', limit: 50 })
+      if (liveAdd(r.items)) got = true
+      more = r.more
+    }
+    if (got) { liveBuild(true); liveMarkRead() }
+  }
+  async function liveOpenChat() {
+    if (!L.loaded) {
+      var box = chatDlg.querySelector('.pcf-msgs')
+      box.replaceChildren(h('div', { class: 'pcf-spin pcf-loading' }))
+      try {
+        var r = await L.api.listMessages({ limit: 30 })
+        liveAdd(r.items); L.more = r.more; L.loaded = true
+      } catch (e) {
+        box.replaceChildren(h('div', { class: 'pcf-sys', text: '消息没能加载：' + errText(e) }), h('button', { type: 'button', class: 'pcf-older', text: '重试', onclick: liveOpenChat }))
+        return
+      }
+    } else {
+      try { await liveFetchNew() } catch (e) {}
+    }
+    if (chatId !== 'live') return
+    liveBuild(false)
+    var b = chatDlg.querySelector('.pcf-msgs'); b.scrollTop = b.scrollHeight
+    liveMarkRead()
+    livePoll()
+  }
+  async function liveOlder() {
+    if (!L || !L.more || L.loadingOld || !L.firstId) return
+    L.loadingOld = true
+    var box = chatDlg.querySelector('.pcf-msgs'), btn = box.querySelector('.pcf-older')
+    if (btn) btn.textContent = '正在加载…'
+    try {
+      var r = await L.api.listMessages({ before: L.firstId, limit: 30 })
+      var h0 = box.scrollHeight, t0 = box.scrollTop
+      liveAdd(r.items); L.more = r.more
+      L.loadingOld = false
+      liveBuild(false)
+      box.scrollTop = t0 + (box.scrollHeight - h0)
+    } catch (e) { L.loadingOld = false; if (btn) btn.textContent = '没能加载，点这里重试' }
+  }
+  // 已读以真正看到为准：聊天页开着、网页在前台，才把最新一条标成已读
+  var marking = false
+  async function liveMarkRead() {
+    if (!L || chatId !== 'live' || document.hidden || marking || !L.ov) return
+    var meId = L.ov.me.id, last = null
+    for (var i = L.server.length - 1; i >= 0; i--) if (L.server[i].senderId !== meId) { last = L.server[i]; break }
+    if (!last || cmp(last.id, L.ov.readThrough) <= 0) return
+    marking = true
+    try { L.ov = await L.api.markRead(last.id); updateBadge() } catch (e) {}
+    marking = false
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) liveMarkRead() })
+
+  // 把服务器消息和待发消息拼成聊天页用的列表
+  function liveBuild(animate) {
+    if (!L || !state) return
+    var meId = L.ov && L.ov.me.id, peerRead = L.ov ? L.ov.peerReadThrough : '0', out = []
+    L.server.forEach(function (m) {
+      var mine = m.senderId === meId, t = Date.parse(m.createdAt) || Date.now()
+      var status = mine ? (cmp(m.id, peerRead) <= 0 ? 'read' : 'sent') : null
+      var base = { from: mine ? 'me' : 'them', t: t, status: status }
+      if (m.kind === 'text') { out.push(Object.assign({ id: 's' + m.id, type: 'text', text: m.text }, base)); return }
+      var c = m.card || {}
+      out.push(Object.assign({ id: 's' + m.id, type: 'card', card: { key: 'cloud:' + m.id, title: c.title || '', note: c.note || '', place: c.place || '', date: c.date || '', ratio: c.ratio || 4 / 3, color: '#c9bbae', back: !!(m.media && m.media.back), photo: m.kind === 'photo' } }, base))
+      if (m.text) out.push(Object.assign({ id: 's' + m.id + 't', type: 'text', text: m.text }, base))
+    })
+    L.pending.forEach(function (p) {
+      var base = { from: 'me', t: p.t, status: p.status, live: true, cid: p.cid, phase: p.phase }
+      if (p.kind === 'text') { out.push(Object.assign({ id: 'p' + p.cid, type: 'text', text: p.text }, base)); return }
+      var c = p.card || {}
+      out.push(Object.assign({ id: 'p' + p.cid, type: 'card', card: { key: 'lp:' + p.cid, title: c.title || '', note: c.note || '', place: c.place || '', date: c.date || '', ratio: p.ratio || 4 / 3, color: '#c9bbae', back: p.hasBack, photo: p.kind === 'photo' } }, base))
+      if (p.text) out.push(Object.assign({ id: 'p' + p.cid + 't', type: 'text', text: p.text }, base))
+    })
+    state.msgs.live = out
+    if (chatId === 'live') renderMsgs(animate)
+  }
+
+  // 图片：按需从云端下载，缓存成本机地址
+  function cloudUrl(key) {
+    var path = L && L.paths[key]
+    if (!path) return Promise.resolve('')
+    var p = L.api.downloadImage(path).then(function (b) { return b ? URL.createObjectURL(b) : '' }).catch(function () { urls.delete(key); return '' })
+    urls.set(key, p)
+    return p
+  }
+
+  // 发送：先放进聊天（发送中），图片和内容存在本机，失败后用同一个 clientId、同样的内容重试，服务器不会重复收
+  function pendKey() { return 'livePending:' + (L.ov ? L.ov.me.id : '') }
+  function liveSavePending() {
+    var list = L.pending.map(function (p) { return { cid: p.cid, kind: p.kind, text: p.text, card: p.card, ratio: p.ratio, hasBack: p.hasBack, t: p.t } })
+    return kvPut('kv', pendKey(), list).catch(function () {})
+  }
+  async function liveLoadPending() {
+    var list = null
+    try { list = await kvGet('kv', pendKey()) } catch (e) {}
+    L.pending = (list || []).map(function (p) { p.status = 'failed'; return p })
+  }
+  function liveDropPending(p, m) {
+    L.pending = L.pending.filter(function (x) { return x !== p })
+    p.done = true
+    // 刚寄出的图片直接沿用本机这份，不用再下载一遍
+    if (m && p.kind !== 'text') {
+      urls.set('cloud:' + m.id + ':f', mediaUrl('lp:' + p.cid + ':f'))
+      if (p.hasBack) urls.set('cloud:' + m.id + ':b', mediaUrl('lp:' + p.cid + ':b'))
+      if (p.kind === 'photo' && p.ratio) L.ratio['cloud:' + m.id] = p.ratio
+    }
+    liveSavePending()
+    setTimeout(function () {
+      db().then(function (d) { var tx = d.transaction('media', 'readwrite'); tx.objectStore('media').delete('lp:' + p.cid + ':f'); tx.objectStore('media').delete('lp:' + p.cid + ':b') }).catch(function () {})
+    }, 3000)
+  }
+  async function liveRun(p) {
+    if (p.running || p.done) return
+    p.running = true; p.status = 'sending'; p.phase = p.kind === 'text' ? 'sending' : 'uploading'
+    liveBuild(false)
+    var started = Date.now()
+    try {
+      var m
+      if (p.kind === 'text') m = await L.api.sendText({ clientId: p.cid, text: p.text })
+      else {
+        var front = await kvGet('media', 'lp:' + p.cid + ':f')
+        var back = p.hasBack ? await kvGet('media', 'lp:' + p.cid + ':b') : null
+        if (!front || (p.hasBack && !back)) throw new Error('图片在本机找不到了，请重新选择')
+        var onPhase = function (ph) { p.phase = ph; if (chatId === 'live') liveBuild(false) }
+        if (p.kind === 'photo') m = await L.api.sendPhoto({ clientId: p.cid, image: front, text: p.text, onPhase: onPhase })
+        else m = await L.api.sendPostcard(Object.assign({ clientId: p.cid, front: front, back: back, ratio: p.ratio, text: p.text, onPhase: onPhase }, p.card))
+        await wait(Math.max(0, 500 - (Date.now() - started)))
+      }
+      p.running = false
+      liveAdd([m])
+      if (!p.done) liveDropPending(p, m)
+      liveBuild(false); renderFriends()
+    } catch (e) {
+      p.running = false
+      if (p.done) return
+      p.status = 'failed'
+      liveBuild(false)
+      if (errCode(e) === 'CHAT_RETRY_MISMATCH') {
+        // 同一个 clientId 的内容和服务器上的对不上，不能再重试了
+        L.pending = L.pending.filter(function (x) { return x !== p }); liveSavePending(); liveBuild(false)
+      }
+      toast('没能寄出：' + errText(e))
+      if (errCode(e) === 'AUTH_SESSION_MISSING') liveSignedOut()
+    }
+  }
+  function liveRetry(cid) { var p = L && L.pending.find(function (x) { return x.cid === cid }); if (p) liveRun(p) }
+  function liveQueue(p) {
+    p.cid = L.newId(); p.t = Date.now(); p.status = 'sending'
+    L.pending.push(p)
+    return p
+  }
+  async function liveSendText(t) {
+    var p = liveQueue({ kind: 'text', text: t })
+    await liveSavePending()
+    vibrate(8)
+    liveBuild(true)
+    liveRun(p)
+  }
+  // 缩成最长边 960 的 JPEG，超过 2 MB 就再压一压
+  async function shrinkJpeg(file, rotate) {
+    var r = await shrink(file, 960, rotate || 0)
+    if (r.blob.size > 2 * 1024 * 1024) r = await shrink(file, 720, rotate || 0)
+    return r
+  }
+  async function liveSendPhoto(file, text) {
+    var img
+    try { img = await shrinkJpeg(file, 0) } catch (e) { toast(e.message || '这张图片打不开'); return }
+    var p = liveQueue({ kind: 'photo', text: text, ratio: img.w / img.h, hasBack: false })
+    try { await kvPut('media', 'lp:' + p.cid + ':f', img.blob) } catch (e) {}
+    await liveSavePending()
+    vibrate(12)
+    liveBuild(true)
+    liveRun(p)
+  }
+  async function liveSendPostcard(src) {
+    var p = liveQueue({ kind: 'postcard', text: src.text, ratio: src.front.w / src.front.h, hasBack: !!src.back, card: { title: src.title, note: src.note, place: src.place, date: src.date } })
+    try {
+      await kvPut('media', 'lp:' + p.cid + ':f', src.front.blob)
+      if (src.back) await kvPut('media', 'lp:' + p.cid + ':b', src.back.blob)
+    } catch (e) {}
+    await liveSavePending()
+    vibrate(12)
+    liveBuild(true)
+    await liveRun(p)
+    // 从详情页寄出时人不在聊天页，寄好了给个提示
+    if (chatId !== 'live') {
+      var peer = livePeer()
+      if (p.done && peer) toast('已寄给 ' + peer.name, '去聊天', function () { openFriends().then(function () { openChat('live') }) })
+      else if (!p.done) toast('没有寄出，可以到聊天里重试', '去聊天', function () { openFriends().then(function () { openChat('live') }) })
+    }
+  }
+
+  // 收藏册里的一张：正面用预览图，背面按收藏里记的角度转正
+  function collectionSource(id, text) {
+    var info = null
+    function get() {
+      if (info) return info
+      info = gallery(async function (d) {
+        var c = await gGet(d, 'postcards', id)
+        if (!c) return null
+        var front = await gGet(d, 'blobs', 'previews/' + id) || await gGet(d, 'thumbs', id)
+        var back = c.backPath ? await gGet(d, 'blobs', c.backPath) : null
+        return { c: c, front: front, back: back }
+      })
+      return info
+    }
+    return {
+      meta: function () { return get().then(function (x) { return x && x.c }) },
+      front: function () { return get().then(function (x) { if (!x || !x.front) throw new Error('找不到这张明信片'); return shrinkJpeg(x.front, 0) }) },
+      back: function () { return get().then(function (x) { return x && x.back ? shrinkJpeg(x.back, x.c.backRotate || 0) : null }) },
+      text: text
+    }
+  }
+
+  // 寄出前看一眼：正反面预览，可以交换，再填标题和留言
+  async function openCompose(src) {
+    var peer = livePeer()
+    if (!peer || !L.ov || L.ov.connection !== 'connected') { toast('还没有好友，先加一位'); return }
+    var meta = src.meta ? await src.meta().catch(function () { return null }) : null
+    var faces = h('div', { class: 'pcf-faces' }, h('div', { class: 'pcf-spin' }))
+    var swapBtn = h('button', { type: 'button', class: 'pcf-swap', hidden: true }, h('span', { html: SVG.flip }), '交换正反面')
+    var title = h('input', { class: 'pcf-input', placeholder: '给这张起个名字', maxlength: '40', value: (meta && meta.title) || src.title || '' })
+    var note = h('textarea', { class: 'pcf-input pcf-area', placeholder: '写在背面的话（可不写）', maxlength: '300', rows: '3' })
+    note.value = (meta && meta.note) || src.note || ''
+    var text = h('input', { class: 'pcf-input', placeholder: '附一句话（可不写）', maxlength: '200', enterkeyhint: 'send', value: src.text || '' })
+    var btn = h('button', { type: 'button', class: 'pcf-primary', text: '寄给 ' + peer.name, disabled: true })
+    var body = h('div', null, faces, swapBtn,
+      h('label', { class: 'pcf-label', text: '标题' }), title,
+      h('label', { class: 'pcf-label', text: '背面留言' }), note,
+      h('label', { class: 'pcf-label', text: '附一句话' }), text)
+    var d = sheet('寄出前看一眼', body, btn)
+    var made = [], front = null, back = null
+    function face(img, label) {
+      var u = URL.createObjectURL(img.blob); made.push(u)
+      return h('figure', { class: 'pcf-face-prev' + (img.w < img.h ? ' tall' : ''), style: { '--r': img.w / img.h } }, h('img', { src: u, alt: label }), h('figcaption', { text: label }))
+    }
+    function paint() {
+      faces.replaceChildren(face(front, '正面'), back ? face(back, '背面') : h('div', { class: 'pcf-face-none', text: '没有背面，对方会看到你写的留言' }))
+      swapBtn.hidden = !back
+    }
+    d.addEventListener('pcf-closed', function () { made.forEach(URL.revokeObjectURL) })
+    try {
+      var r = await Promise.all([src.front(), src.back()])
+      front = r[0]; back = r[1]
+    } catch (e) { faces.replaceChildren(h('p', { class: 'pcf-err', text: e.message || '图片打不开' })); return }
+    paint(); btn.disabled = false
+    swapBtn.addEventListener('click', function () { var t = front; front = back; back = t; vibrate(6); paint(); faces.classList.remove('pcf-swapped'); void faces.offsetWidth; faces.classList.add('pcf-swapped') })
+    text.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) btn.click() })
+    btn.addEventListener('click', async function () {
+      btn.disabled = true
+      var date = (meta && meta.createdAt) ? fmtDate(meta.createdAt) : (src.date || fmtDate(Date.now()))
+      await d.closeSheet()
+      liveSendPostcard({ front: front, back: back, title: title.value.trim(), note: note.value.trim(), place: (meta && meta.place) || src.place || '', date: date, text: text.value.trim() })
+    })
+  }
+
+  // ---------- 真实模式的好友页 ----------
+  function typingIn(d) { var a = document.activeElement; return a && a.tagName === 'INPUT' && d.contains(a) && !!a.value }
+  function liveSignedOut() {
+    L.signedIn = false; L.ov = null; L.server = []; L.pending = []; L.loaded = false; L.more = false; L.lastId = L.firstId = null; L.paths = {}
+    clearTimeout(L.timer)
+    urls.forEach(function (p, k) { if (k.slice(0, 6) === 'cloud:') { p.then(function (u) { if (u) URL.revokeObjectURL(u) }); urls.delete(k) } })
+    if (state) state.msgs.live = []
+    if (chatId === 'live') closeChat()
+    updateBadge(); renderFriends()
+  }
+  function renderFriendsLive() {
+    var d = friendsDlg, ov = L.ov
+    var top = h('div', { class: 'pcf-top' },
+      h('button', { type: 'button', class: 'pcf-icon-btn', 'aria-label': '返回', html: SVG.back, onclick: closeFriends }),
+      h('span'), h('span'))
+    var head = h('header', { class: 'pcf-head' }, h('h1', { text: '好友' }, L.mode === 'mock' ? h('span', { class: 'pcf-tag', text: '演示接口' }) : null), h('p', { text: '把喜欢的明信片，寄给想念的人' }))
+    var kids = [head]
+    if (L.mode === 'error') kids.push(h('div', { class: 'pcf-box' }, h('p', { text: errText(L.error) }), h('button', { type: 'button', class: 'pcf-primary', text: '刷新网页', onclick: function () { location.reload() } })))
+    else if (!ov) kids.push(liveLogin())
+    else {
+      var copy = h('button', { type: 'button', text: '复制', onclick: function () {
+        ;(navigator.clipboard ? navigator.clipboard.writeText(showCode(ov.me.friendCode)) : Promise.reject()).then(function () { copy.textContent = '已复制'; vibrate(8) }, function () { copy.textContent = showCode(ov.me.friendCode) })
+      } })
+      kids.push(h('div', { class: 'pcf-mycode' },
+        h('span', { class: 'pcf-stamp' }, h('i', { text: (ov.me.name || '我').slice(0, 1) })),
+        h('div', null, h('b', { text: ov.me.name || '我' }), h('small', { text: '我的好友码' })),
+        h('code', { text: showCode(ov.me.friendCode) }), copy))
+      var peer = livePeer()
+      if (ov.connection === 'connected') {
+        var lm = state.msgs.live[state.msgs.live.length - 1]
+        var last = L.server[L.server.length - 1]
+        var sub = lm ? preview(lm) : last ? (last.kind === 'text' ? last.text : last.kind === 'photo' ? '[照片]' : '[明信片] ' + ((last.card && last.card.title) || '无题')) : '还没有聊过，寄一张明信片打个招呼吧'
+        var t = lm ? lm.t : last ? Date.parse(last.createdAt) : 0
+        kids.push(h('p', { class: 'pcf-section', text: '好友' }),
+          h('ul', { class: 'pcf-list' }, h('li', { class: 'pcf-row', role: 'button', tabindex: '0', onclick: function () { openChat('live') }, onkeydown: function (e) { if (e.key === 'Enter') openChat('live') } },
+            avatar(peer, 52),
+            h('div', { class: 'pcf-row-main' },
+              h('div', { class: 'pcf-row-top' }, h('b', { text: peer.name }), h('time', { text: t ? shortTime(t) : '' })),
+              h('div', { class: 'pcf-row-sub' }, h('span', { text: sub }), ov.unreadCount ? h('i', { class: 'pcf-count', text: ov.unreadCount }) : null)))))
+      } else if (ov.connection === 'incoming') {
+        var yes = h('button', { type: 'button', class: 'pcf-primary', text: '接受' }), no = h('button', { type: 'button', class: 'pcf-ghost', text: '拒绝' })
+        var answer = async function (ok) {
+          yes.disabled = no.disabled = true
+          try { L.ov = await L.api.respondToFriendRequest(ok); vibrate(10); toast(ok ? '你们已经是好友了' : '已拒绝') } catch (e) { toast(errText(e)); try { await liveOverview() } catch (x) {} }
+          renderFriends(); updateBadge()
+        }
+        yes.onclick = function () { answer(true) }; no.onclick = function () { answer(false) }
+        kids.push(h('p', { class: 'pcf-section', text: '好友申请' }),
+          h('div', { class: 'pcf-request' }, avatar(peer, 46), h('div', null, h('b', { text: peer.name }), h('small', { text: '想加你为好友' })), h('div', { class: 'pcf-request-btns' }, no, yes)))
+      } else if (ov.connection === 'outgoing') {
+        kids.push(h('p', { class: 'pcf-section', text: '好友申请' }),
+          h('div', { class: 'pcf-request' }, avatar(peer, 46), h('div', null, h('b', { text: peer.name }), h('small', { text: '已发送申请，等对方确认' })), h('span', { class: 'pcf-wait', text: '等待中' })))
+      } else {
+        var input = h('input', { class: 'pcf-input', placeholder: '例如 ABC-234', autocomplete: 'off', autocapitalize: 'characters', maxlength: '7', 'aria-label': '朋友的好友码' })
+        var err = h('p', { class: 'pcf-err' })
+        var send = h('button', { type: 'button', class: 'pcf-primary', text: '发送好友申请', disabled: true })
+        input.addEventListener('input', function () { err.textContent = ''; send.disabled = input.value.replace(/[^0-9a-z]/gi, '').length !== 6 })
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !send.disabled) send.click() })
+        send.addEventListener('click', async function () {
+          send.disabled = true
+          try { L.ov = await L.api.requestFriend(input.value.replace(/[^0-9a-z]/gi, '').toUpperCase()); vibrate(10); toast(L.ov.connection === 'connected' ? '你们已经是好友了' : '已发送好友申请'); renderFriends() } catch (e) { err.textContent = errText(e); send.disabled = false }
+        })
+        kids.push(h('p', { class: 'pcf-section', text: '加好友' }), h('div', { class: 'pcf-box' }, h('label', { class: 'pcf-label', text: '输入朋友的好友码' }), input, err, send))
+      }
+      kids.push(h('div', { class: 'pcf-foot' },
+        h('p', { text: L.mode === 'mock' ? '现在连的是演示接口：数据只存在这个浏览器里，用来试界面。' : '聊天记录和寄出的图片保存在云端，换手机登录同一账号也能看到。' }),
+        h('button', { type: 'button', class: 'pcf-link', text: '退出登录', onclick: async function () { try { await L.api.signOut() } catch (e) {} liveSignedOut() } })))
+    }
+    var scroll = d.querySelector('.pcf-scroll'), st = scroll ? scroll.scrollTop : 0
+    // 登录框正在输入时，不要重画把输入打断
+    if (!ov && d.querySelector('.pcf-login') && L.mode !== 'error') return
+    refill(d, [top, h('div', { class: 'pcf-scroll' }, kids)])
+    var ns = d.querySelector('.pcf-scroll'); if (ns) ns.scrollTop = st
+  }
+  function liveLogin() {
+    var user = h('input', { class: 'pcf-input', placeholder: '用户名', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': '用户名' })
+    var pass = h('input', { class: 'pcf-input', type: 'password', placeholder: '密码', autocomplete: 'current-password', 'aria-label': '密码', enterkeyhint: 'go' })
+    var err = h('p', { class: 'pcf-err', text: L.bootError || '' })
+    var btn = h('button', { type: 'submit', class: 'pcf-primary', text: '登录' })
+    var form = h('form', { class: 'pcf-box pcf-login' },
+      h('b', { text: '登录聊天账号' }), h('small', { text: '账号由管理员开通，只有名单里的两个人能互相聊天。' }),
+      user, pass, err, btn)
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault()
+      if (!user.value.trim() || !pass.value) { err.textContent = '请填写用户名和密码'; return }
+      btn.disabled = true; btn.textContent = '正在登录…'; err.textContent = ''
+      try {
+        L.ov = await L.api.signIn({ username: user.value, password: pass.value })
+        L.signedIn = true; L.bootError = ''
+        await liveLoadPending()
+        pass.value = ''
+        form.remove()
+        renderFriends(); updateBadge(); livePoll()
+      } catch (x) {
+        err.textContent = errText(x)
+        if (errCode(x) === 'CHAT_ACCESS_DENIED') { try { await L.api.signOut() } catch (y) {} }
+        btn.disabled = false; btn.textContent = '登录'
+      }
+    })
+    return form
+  }
+
+  // ---------- 键盘：有些安卓浏览器（含 vivo 自带浏览器）弹出键盘时不缩小网页，输入框会被挡住 ----------
+  // 用可见区域的高度算出键盘有多高，让聊天输入栏和面板底部垫高这么多
+  if (window.visualViewport) {
+    var vv = window.visualViewport, kbLast = -1
+    var kbFit = function () {
+      var kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))
+      if (kb < 60) kb = 0
+      if (kb === kbLast) return
+      var grew = kb > kbLast
+      kbLast = kb
+      document.documentElement.style.setProperty('--pcf-kb', kb + 'px')
+      if (grew && chatDlg && chatDlg.open) { var b = chatDlg.querySelector('.pcf-msgs'); if (b) b.scrollTop = b.scrollHeight }
+    }
+    vv.addEventListener('resize', kbFit); vv.addEventListener('scroll', kbFit)
   }
 
   // ---------- 启动 ----------
