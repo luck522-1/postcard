@@ -325,16 +325,20 @@
     return new Promise(function (ok) {
       if (!d.open || d._closing) return ok()
       d._closing = true
-      d.classList.remove('pcf-in')
-      if (d.classList.contains('pcf-friends')) d.classList.add('pcf-leaving')
+      var instant = touchDialogs.matches || reduced()
+      if (!instant) {
+        d.classList.remove('pcf-in')
+        if (d.classList.contains('pcf-friends')) d.classList.add('pcf-leaving')
+      }
       setTimeout(function () {
         d._closing = false
         d.classList.remove('pcf-leaving')
         if (d.open) d.close()
+        d.classList.remove('pcf-in')
         if (!document.querySelector('dialog.pcf-page[open],dialog.pcf-sheet[open],dialog.pcf-viewer[open]')) document.documentElement.classList.remove('pcf-open')
         d.dispatchEvent(new Event('pcf-closed'))
         ok()
-      }, touchDialogs.matches || reduced() ? 0 : ms || 300)
+      }, instant ? 0 : ms || 300)
     })
   }
   // 重画整页时，留住挂在这页上的通知和提示
@@ -493,35 +497,61 @@
   }
   // 从屏幕左边缘往右拖，像 iPhone 一样拖回上一页
   function edgeSwipe(d) {
-    var g = null
-    d.addEventListener('pointerdown', function (e) {
-      if (e.clientX > 40 || e.button !== 0) return
-      g = { id: e.pointerId, x: e.clientX, t: e.timeStamp, dx: 0, on: false }
+    var gesture
+    var interactive = 'input, textarea, select, button, a, label, [contenteditable], .pcf-composer, .pcf-cardnote'
+
+    d.addEventListener('pointerdown', function (event) {
+      if (!event.isPrimary || event.clientX > 40 || event.button !== 0 ||
+          event.target.closest(interactive) || d.contains(document.activeElement) &&
+          document.activeElement.matches('input, textarea, [contenteditable]')) return
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp, dx: 0, active: false }
     })
-    d.addEventListener('pointermove', function (e) {
-      if (!g || e.pointerId !== g.id) return
-      g.dx = Math.max(0, e.clientX - g.x)
-      if (!g.on && g.dx > 8) { g.on = true; d.setPointerCapture(e.pointerId); d.style.transition = 'none'; if (friendsDlg) friendsDlg.style.transition = 'none' }
-      if (!g.on) return
-      var w = d.clientWidth, p = Math.min(1, g.dx / w)
-      d.style.transform = 'translateX(' + g.dx + 'px)'
-      if (friendsDlg && friendsDlg.open) { friendsDlg.style.transform = 'translateX(' + (-26 * (1 - p)) + '%)'; friendsDlg.style.setProperty('--pcf-dim', (.1 * (1 - p)).toFixed(3)) }
-    })
-    function up(e) {
-      if (!g || e.pointerId !== g.id) return
-      var done = g.on && (g.dx > d.clientWidth * 0.35 || g.dx / Math.max(1, e.timeStamp - g.t) > 0.5)
-      var was = g.on
-      g = null
-      d.style.transition = ''; if (friendsDlg) friendsDlg.style.transition = ''
-      if (!was) return
-      if (done) {
-        d.style.transform = ''; if (friendsDlg) { friendsDlg.style.transform = ''; friendsDlg.style.removeProperty('--pcf-dim') }
-        closeChat()
-      } else {
-        d.style.transform = ''; if (friendsDlg) { friendsDlg.style.transform = ''; friendsDlg.style.removeProperty('--pcf-dim') }
+    d.addEventListener('pointermove', function (event) {
+      if (!gesture || event.pointerId !== gesture.id) return
+      gesture.dx = Math.max(0, event.clientX - gesture.x)
+      if (!gesture.active) {
+        var dy = Math.abs(event.clientY - gesture.y)
+        if (dy > 10 && dy >= gesture.dx) { reset(); return }
+        if (gesture.dx < 18 || gesture.dx < dy * 1.5) return
+        gesture.active = true
+        d.setPointerCapture(event.pointerId)
+        d.style.transition = 'none'
+        if (friendsDlg) friendsDlg.style.transition = 'none'
       }
+      var progress = Math.min(1, gesture.dx / d.clientWidth)
+      d.style.transform = 'translateX(' + gesture.dx + 'px)'
+      if (friendsDlg?.open) {
+        friendsDlg.style.transform = 'translateX(' + (-26 * (1 - progress)) + '%)'
+        friendsDlg.style.setProperty('--pcf-dim', (.1 * (1 - progress)).toFixed(3))
+      }
+    })
+
+    function reset() {
+      if (gesture?.active) {
+        d.style.transform = ''
+        d.style.transition = ''
+        if (friendsDlg) {
+          friendsDlg.style.transform = ''
+          friendsDlg.style.transition = ''
+          friendsDlg.style.removeProperty('--pcf-dim')
+        }
+      }
+      gesture = null
     }
-    d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up)
+
+    d.addEventListener('pointerup', function (event) {
+      if (!gesture || event.pointerId !== gesture.id) return
+      var distance = gesture.dx
+      var speed = distance / Math.max(1, event.timeStamp - gesture.t)
+      var committed = gesture.active && (distance > d.clientWidth * .35 || (distance > 55 && speed > .5))
+      reset()
+      if (committed) closeChat()
+    })
+    function cancel(event) { if (gesture?.id === event.pointerId) reset() }
+    d.addEventListener('pointercancel', cancel)
+    d.addEventListener('lostpointercapture', cancel)
+    d.addEventListener('focusin', reset)
+    d.addEventListener('close', reset)
   }
 
   function cardEl(m, isNew) {
