@@ -451,7 +451,6 @@
     if (!chatDlg) {
       chatDlg = h('dialog', { class: 'pcf-page pcf-chat pcf-root', 'aria-label': '聊天' })
       guard(chatDlg, closeChat)
-      chatDlg.addEventListener('close', stopChatKeyboardFit)
       edgeSwipe(chatDlg)
     }
     if (id !== 'live') { f.unread = 0; save() }
@@ -1667,35 +1666,6 @@
     })
     return form
   }
-
-  var chatKeyboardTimer
-  var chatWasAtBottom = false
-  var chatKeyboardScrollTop = 0
-
-  function stopChatKeyboardFit() {
-    clearTimeout(chatKeyboardTimer)
-    chatKeyboardTimer = undefined
-    chatDlg.style.removeProperty('--pcf-settled-keyboard')
-  }
-
-  window.addEventListener('postcard:keyboard', function (event) {
-    if (!chatDlg?.open) return
-    var messages = chatDlg.querySelector('.pcf-msgs')
-    if (!messages) return
-
-    if (chatKeyboardTimer === undefined) {
-      chatKeyboardScrollTop = messages.scrollTop
-      chatWasAtBottom = messages.scrollHeight - chatKeyboardScrollTop - messages.clientHeight < 64
-    }
-    clearTimeout(chatKeyboardTimer)
-    chatKeyboardTimer = setTimeout(function () {
-      chatKeyboardTimer = undefined
-      if (!chatDlg.open) return
-      var keepLatest = chatWasAtBottom && Math.abs(messages.scrollTop - chatKeyboardScrollTop) < 2
-      chatDlg.style.setProperty('--pcf-settled-keyboard', event.detail.inset + 'px')
-      if (keepLatest) messages.scrollTop = messages.scrollHeight
-    }, 140)
-  })
 
   // ---------- 启动 ----------
   var queued = false
