@@ -1,4 +1,4 @@
-const version = 'polaroid-2026-12-04-letter-11'
+const version = 'polaroid-2026-12-04-letter-12'
 const paths = ["assets/index-duplex-cda71e57.js?v=20261204-mobile-stable","assets/gallery-drag.js","assets/index-BZOwHzFu.css","assets/polaroid.css?v=20261204-mobile-stable","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js?v=20261204-native-keyboard","assets/friends.css?v=20261204-letter9","assets/friends.js?v=20261204-letter10","assets/chat-live.js?v=20261204-letter10","assets/chat-api.js?v=20261204-letter10","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'
@@ -64,6 +64,21 @@ self.addEventListener('fetch', event => {
   const key = isAppPage ? new URL('index.html', scope).href : request.url
   event.respondWith((async () => {
     const cache = await caches.open(cacheName)
+    // 首页先问网络：万一缓存里是坏的版本，也能自己修回来；断网时才用缓存
+    if (isAppPage) {
+      try {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 4000)
+        const fresh = await fetch(request, { signal: controller.signal })
+        clearTimeout(timer)
+        if (fresh && fresh.ok) {
+          event.waitUntil(cache.put(key, fresh.clone()).catch(() => {}))
+          return fresh
+        }
+      } catch (error) {}
+      const hit = await cache.match(key)
+      return hit || fetch(request)
+    }
     const hit = await cache.match(key)
     if (hit) return hit
     const res = await fetch(request)
