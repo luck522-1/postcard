@@ -355,7 +355,7 @@
   // 重画整页时，留住挂在这页上的通知和提示
   function refill(d, kids) {
     var keep = [].slice.call(d.querySelectorAll(':scope > .pcf-banner, :scope > .pcf-toast'))
-    d.replaceChildren.apply(d, kids.concat(keep))
+    d.replaceChildren.apply(d, kids.filter(function (x) { return x != null }).concat(keep))
   }
   function guard(d, onClose) {
     d.addEventListener('cancel', function (e) { e.preventDefault(); onClose() })
@@ -1041,7 +1041,8 @@
     d.addEventListener('click', function (e) { if (e.target === d) { var r = d.getBoundingClientRect(); if (e.clientY < r.top) close() } })
     var grab = h('div', { class: 'pcf-grab', 'aria-hidden': 'true' })
     var head = h('div', { class: 'pcf-sheet-head' }, h('h2', { text: title }), h('button', { type: 'button', text: '取消', onclick: close }))
-    d.append(grab, head, h('div', { class: 'pcf-sheet-body' }, body), foot ? h('div', { class: 'pcf-sheet-foot' }, foot) : null)
+    d.append(grab, head, h('div', { class: 'pcf-sheet-body' }, body))
+    if (foot) d.append(h('div', { class: 'pcf-sheet-foot' }, foot))
     // 按住顶部往下拖可以关掉
     var g = null
     ;[grab, head].forEach(function (el) {
