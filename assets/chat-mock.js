@@ -24,6 +24,14 @@ function load() {
   s.connections ||= s.connection ? [s.connection] : [];
   return s;
 }
+async function passwordDigest(password, salt) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({
+    name: 'PBKDF2', salt: encoder.encode(salt), iterations: 600000, hash: 'SHA-256',
+  }, key, 256);
+  return Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
 function fail(code) { return { data: null, error: { message: code, code } }; }
 function ok(data) { return { data, error: null }; }
@@ -194,10 +202,12 @@ export function createMockApp() {
       return {
         async getSession() { await delay(); return ok({ session: me() ? { user: { id: me() } } : null }); },
         async signUp({ email, password }) {
+          const salt = uuid();
+          const digest = await passwordDigest(password, salt);
           const s = load();
           if (s.members.some(m => m.username === email)) return fail('AUTH_USER_EXISTS');
           const id = uuid();
-          s.members.push({id,username:email,password,name:email.split('@')[0],code:uuid().replace(/-/g,'').slice(0,6).toUpperCase()});
+          s.members.push({id,username:email,salt,digest,name:email.split('@')[0],code:uuid().replace(/-/g,'').slice(0,6).toUpperCase()});
           save(s);
           return ok({verifyOtp:async ({token}) => {
             if(token !== '123456') return fail('AUTH_INVALID_OTP');
@@ -206,10 +216,25 @@ export function createMockApp() {
         },
         async signInWithPassword({ username, email, password }) {
           await delay();
-          const m = load().members.find((x) => x.username === (email || username) && x.password === password);
-          if (!m) return fail('AUTH_INVALID_CREDENTIALS');
-          sessionStorage.setItem(SESSION, m.id);
-          return ok({ user: { id: m.id } });
+          const member = load().members.find((x) => x.username === (email || username));
+          if (!member) return fail('AUTH_INVALID_CREDENTIALS');
+          const matches = member.digest
+            ? await passwordDigest(password, member.salt) === member.digest
+            : member.password === password;
+          if (!matches) return fail('AUTH_INVALID_CREDENTIALS');
+          if (!member.digest && !member.slot) {
+            const salt = uuid();
+            const digest = await passwordDigest(password, salt);
+            const s = load();
+            const current = s.members.find((x) => x.id === member.id);
+            if (!current) return fail('AUTH_INVALID_CREDENTIALS');
+            current.salt = salt;
+            current.digest = digest;
+            delete current.password;
+            save(s);
+          }
+          sessionStorage.setItem(SESSION, member.id);
+          return ok({ user: { id: member.id } });
         },
         async signOut() { sessionStorage.removeItem(SESSION); return ok({}); },
       };

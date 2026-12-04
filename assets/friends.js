@@ -1422,6 +1422,7 @@
     CHAT_FRIEND_REQUIRED: '你们还不是好友',
     CHAT_VERIFY_EMAIL: '请完成邮箱验证后再登录。',
     CHAT_OWN_CODE: '这是你自己的好友码哦',
+    CHAT_REQUEST_RATE_LIMITED: '好友码尝试次数过多，请稍后再试。',
     CHAT_CODE_UNKNOWN: '没有找到这个好友码',
     CHAT_REQUEST_NOT_INCOMING: '这条好友申请已经不在了',
     CHAT_REQUEST_ALREADY_ACCEPTED: '你们已经是好友了',
@@ -1556,8 +1557,17 @@
     if (L.pending.some(function (p) { return p.running || p.status === 'sending' })) { toast('消息正在寄出，请稍后切换好友'); return }
     if (L.selecting) return
     L.selecting = true
+    var epoch = L.epoch
     try {
+      var overview = await L.api.getOverview(id)
+      if (L.epoch !== epoch || !L.signedIn) return
+      if (overview.connection !== 'connected' || overview.peer?.id !== id) {
+        toast('这位好友的会话暂时不可用')
+        return
+      }
       await liveSavePending()
+      if (L.epoch !== epoch || !L.signedIn) return
+      if (L.pending.some(function (p) { return p.running || p.status === 'sending' })) { toast('消息正在寄出，请稍后切换好友'); return }
       L.epoch++
       L.api.selectPeer(id)
       L.activePeer = id
@@ -1565,8 +1575,11 @@
       L.firstId = null; L.syncAfter = '0'; L.fetchingNew = false
       L.loadingOld = L.polling = marking = false
       state.msgs.live = []
-      await liveOverview()
+      L.ov = overview
       await liveLoadPending()
+      if (L.epoch !== epoch + 1 || !L.signedIn) return
+      await syncProfileAvatars(overview)
+      if (L.epoch !== epoch + 1 || !L.signedIn) return
       if (L.ov.connection === 'connected') {
         if (compose) await openCompose(compose)
         else await openChat('live')
@@ -1861,7 +1874,7 @@
   }
   // 换一个新的 clientId 重发：服务器上的图片路径跟着换，避开“已存在/不属于本会话”的死胡同
   async function rotatePendingCid(p) {
-    if (p.kind === 'text') return false
+    if (p.kind === 'text' || p.epoch !== L.epoch) return false
     var fresh = L.newId()
     try {
       var front = await kvGet('media', 'lp:' + p.cid + ':f')
@@ -1873,20 +1886,20 @@
         await kvPut('media', 'lp:' + fresh + ':b', back)
       }
     } catch (e) { return false }
+    if (p.epoch !== L.epoch || !L.pending.includes(p)) return false
     p.cid = fresh
     await liveSavePending()
     return true
   }
-  // 重试：带图的消息一律换新 clientId（上次的图可能已经在服务器上但归属/路径对不上）
+  // 先用原 ID 重试，避免服务器已收下但客户端没收到响应时重复寄出。
   async function liveRetry(cid) {
     var p = L && L.pending.find(function (x) { return x.cid === cid })
     if (!p) return
-    if (p.kind !== 'text') await rotatePendingCid(p)
     p.error = ''
     liveRun(p)
   }
   function liveQueue(p) {
-    if (!L.signedIn || !L.ov) return null
+    if (!L.signedIn || !L.ov || L.selecting || L.ov.connection !== 'connected') return null
     p.cid = L.newId(); p.t = Date.now(); p.status = 'sending'; p.epoch = L.epoch
     L.pending.push(p)
     return p
@@ -1962,6 +1975,8 @@
 
   // 寄出前看一眼：正反面预览，可以交换，再填标题和留言
   async function openCompose(src) {
+    var composeEpoch = L.epoch
+    var recipient = L.ov?.peer?.id
     var peer = livePeer()
     if (!peer || !L.ov || L.ov.connection !== 'connected') { toast('还没有好友，先加一位'); return }
     var meta = src.meta ? await src.meta().catch(function () { return null }) : null
@@ -1998,6 +2013,7 @@
       btn.disabled = true
       var date = (meta && meta.createdAt) ? fmtDate(meta.createdAt) : (src.date || fmtDate(Date.now()))
       await d.closeSheet()
+      if (L.selecting || L.epoch !== composeEpoch || L.ov?.peer?.id !== recipient) { toast('收件人已变化，请重新选择'); return }
       liveSendPostcard({ front: front, back: back, title: title.value.trim(), note: note.value.trim(), place: (meta && meta.place) || src.place || '', date: date, text: text.value.trim() })
     })
   }
