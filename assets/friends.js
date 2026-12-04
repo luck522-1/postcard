@@ -18,7 +18,8 @@
     card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="1.5"/><path d="m6.5 16 4-4.5 3 3 2-2 2.5 3.5"/><circle cx="15.5" cy="8.5" r="1.3"/></svg>',
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>',
     album: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/><path d="m5.5 16 3.5-4 2.5 2.5 1.5-1.5 2 3"/><circle cx="12.5" cy="9" r="1.2"/></svg>',
-    flip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h16m-5-5 5 5-5 5m7 3H5m5-5-5 5 5 5"/></svg>'
+    flip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h16m-5-5 5 5-5 5m7 3H5m5-5-5 5 5 5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.1 2"/></svg>'
   }
   function h(tag, attrs) {
     var el = document.createElement(tag)
@@ -56,6 +57,15 @@
     var day = dd === 0 ? '今天' : dd === 1 ? '昨天' : dd < 7 ? '周' + '日一二三四五六'[new Date(t).getDay()] : fmtDate(t)
     return day + ' ' + clock(t)
   }
+  // 邮戳一样的日期：今天 · 午后 14:08
+  function poetic(t) {
+    var d = new Date(t), h = d.getHours()
+    var part = h < 5 ? '深夜' : h < 8 ? '清晨' : h < 11 ? '上午' : h < 13 ? '正午' : h < 17 ? '午后' : h < 19 ? '黄昏' : h < 23 ? '夜里' : '深夜'
+    var dd = dayDiff(t)
+    var day = dd === 0 ? '今天' : dd === 1 ? '昨天' : dd < 7 ? '周' + '日一二三四五六'[d.getDay()] : fmtDate(t)
+    return day + ' · ' + part + ' ' + clock(t)
+  }
+  function toLocalInput(ts) { var d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) }
   function pick(list) { return list[Math.floor(Math.random() * list.length)] }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms) }) }
   function vibrate(ms) { try { navigator.vibrate && navigator.vibrate(ms) } catch (e) {} }
@@ -236,6 +246,7 @@
   function save() { clearTimeout(saving); saving = setTimeout(function () { kvPut('kv', 'state', state).catch(function () {}) }, 120) }
 
   async function load() {
+    void outboxLoad()
     if (!liveTried) { liveTried = true; await liveBoot() }
     if (state) return state
     var s = null
@@ -456,22 +467,69 @@
     }
     if (id !== 'live') { f.unread = 0; save() }
     updateBadge()
-    var input = h('input', { type: 'text', placeholder: '写点什么…', enterkeyhint: 'send', maxlength: '500', 'aria-label': '消息',
+    var input = h('input', { type: 'text', placeholder: '写给' + f.name + '的一句话…', enterkeyhint: 'send', maxlength: '500', 'aria-label': '消息',
       oninput: function () { field.classList.toggle('has-text', !!input.value.trim()) },
       onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendText() } } })
-    var field = h('div', { class: 'pcf-field' }, input, h('button', { type: 'button', class: 'pcf-send', 'aria-label': '发送', html: SVG.up, onpointerdown: function (event) { event.preventDefault() }, onclick: sendText }))
+    var slowBtn = h('button', { type: 'button', class: 'pcf-slow', 'aria-label': '慢递：选一个到达的日子', html: SVG.clock, onpointerdown: function (event) { event.preventDefault() }, onclick: function () { openSlow() } })
+    var field = h('div', { class: 'pcf-field' }, input, slowBtn, h('button', { type: 'button', class: 'pcf-send', 'aria-label': '投进邮筒', html: SVG.plane, onpointerdown: function (event) { event.preventDefault() }, onclick: sendText }))
+    function fly() {
+      if (reduced()) return
+      var b = chatDlg.querySelector('.pcf-send')
+      if (!b) return
+      b.classList.remove('pcf-flown'); void b.offsetWidth; b.classList.add('pcf-flown')
+    }
     function sendText() {
       var t = input.value.trim(); if (!t) return
       input.value = ''; field.classList.remove('has-text')
+      fly()
       if (id === 'live') { liveSendText(t); return }
       push(id, { from: 'me', type: 'text', text: t })
       vibrate(8)
       replyTo(id, { type: 'text', text: t })
     }
+    // 慢递：挑一个日子，让这句话在路上走一会儿
+    function openSlow() {
+      var text = input.value.trim()
+      if (!text) { toast('先写一句话吧'); return }
+      var chosen = 1
+      var options = [
+        { label: '现在就寄', note: '马上到', at: function () { return Date.now() }, tag: '现在' },
+        { label: '今夜写，明早到', note: '明天 7:20 · 醒来有一封信', at: function () { return tomorrowAt(7, 20) }, tag: '明早 7:20' },
+        { label: '周末到', note: weekendNote(), at: function () { return weekendAt() }, tag: '周末 10:00' },
+        { label: '挑一个日子', note: '信会在那天寄到', at: null, tag: '' }
+      ]
+      var when = h('input', { type: 'datetime-local', class: 'pcf-slow-when', hidden: true, value: toLocalInput(tomorrowAt(7, 20)) })
+      var list = h('ul', { class: 'pcf-slow-list' }, options.map(function (o, i) {
+        return h('li', {
+          class: 'pcf-slow-item' + (i === chosen ? ' on' : ''), role: 'button', tabindex: '0',
+          onclick: function () { pick(i) },
+          onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(i) } }
+        }, h('i'), h('span', { text: o.label }), h('em', { text: o.note }))
+      }))
+      function pick(i) {
+        chosen = i
+        Array.prototype.forEach.call(list.children, function (li, n) { li.classList.toggle('on', n === i) })
+        when.hidden = i !== 3
+      }
+      function chosenAt() {
+        if (chosen === 3) { var v = Date.parse(when.value); return isNaN(v) ? tomorrowAt(7, 20) : v }
+        return options[chosen].at()
+      }
+      var go = h('button', { type: 'button', class: 'pcf-primary', text: '投进邮筒', onclick: function () {
+        var at = chosenAt()
+        var label = chosen === 3 ? new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : options[chosen].tag
+        dialog.closeSheet()
+        if (at - Date.now() < 6e4) { sendText(); return }
+        input.value = ''; field.classList.remove('has-text')
+        scheduleText(id, text, at, label).then(function () { toast('会在 ' + label + ' 寄到，' + humanLeft(at - Date.now())) })
+      } })
+      var dialog = sheet('这封信，什么时候到？', h('div', { class: 'pcf-slow-body' },
+        h('p', { text: '慢一点，让它落在对方最想收到的那天。' }), list, when), go)
+    }
     refill(chatDlg, [
       h('div', { class: 'pcf-chat-top' },
         h('button', { type: 'button', class: 'pcf-icon-btn', 'aria-label': '返回', html: SVG.back, onclick: closeChat }),
-        h('div', { class: 'pcf-who' }, avatar(f, 34), h('b', { text: f.name }), h('small', { class: 'pcf-status', text: id === 'live' ? (L.mode === 'mock' ? '演示接口' : '') : f.online ? '在线' : (f.status || '') })),
+        h('div', { class: 'pcf-who' }, avatar(f, 26), h('b', { text: f.name }), h('small', { class: 'pcf-status', text: id === 'live' ? (L.mode === 'mock' ? '演示接口' : '') : (f.status || (f.online ? '在线' : '')) })),
         h('span')),
       h('div', { class: 'pcf-msgs', role: 'log', 'aria-live': 'polite' }),
       h('button', { type: 'button', class: 'pcf-jump', 'aria-label': '回到最新', onclick: function () { unseen = 0; var b = chatDlg.querySelector('.pcf-msgs'); b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }) } }, h('span'), h('i', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>' })),
@@ -495,6 +553,78 @@
     if (L) livePoll()
     renderFriends()
     return closeDialog(chatDlg, 380)
+  }
+  // ---------- 慢递：把一句话寄到某个日子 ----------
+  var outbox = [], outboxLoaded = false, outboxTimer = 0
+  function outboxLoad() {
+    if (outboxLoaded) return Promise.resolve(outbox)
+    outboxLoaded = true
+    return kvGet('kv', 'outbox').then(function (v) {
+      outbox = Array.isArray(v) ? v : []
+      startOutbox()
+      return outbox
+    }, function () { outbox = []; startOutbox(); return outbox })
+  }
+  function outboxSave() { return kvPut('kv', 'outbox', outbox).catch(function () {}) }
+  function startOutbox() {
+    if (outboxTimer) return
+    outboxTimer = setInterval(function () { flushOutbox() }, 15e3)
+    flushOutbox()
+  }
+  function tomorrowAt(h, m) { var d = new Date(); d.setDate(d.getDate() + 1); d.setHours(h, m, 0, 0); return d.getTime() }
+  function weekendAt() {
+    var d = new Date(), gap = (6 - d.getDay() + 7) % 7
+    if (gap === 0 && d.getHours() >= 10) gap = 7
+    d.setDate(d.getDate() + gap); d.setHours(10, 0, 0, 0); return d.getTime()
+  }
+  function weekendNote() { var d = new Date(weekendAt()); return '周' + '日一二三四五六'[d.getDay()] + ' ' + clock(weekendAt()) }
+  function humanLeft(ms) {
+    var m = Math.max(1, Math.round(ms / 6e4))
+    if (m < 60) return '还有 ' + m + ' 分钟'
+    var h = Math.round(m / 60)
+    if (h < 24) return '还有 ' + h + ' 小时'
+    return '还有 ' + Math.round(h / 24) + ' 天'
+  }
+  function pendingFor(fid) { return outbox.filter(function (x) { return x.fid === fid }) }
+  function onwayEl(item) {
+    var left = item.deliverAt - Date.now()
+    var to = item.peerName || '对方'
+    return h('div', { class: 'pcf-onway' },
+      h('span', { class: 'pcf-env' }),
+      h('div', null, h('b', { text: '正在飞往' + to }),
+        h('small', { text: (left > 0 ? humanLeft(left) : '就快到了') + '，落到' + to + '的信箱' })),
+      h('span', { class: 'pcf-route' }))
+  }
+  async function flushOutbox() {
+    await outboxLoad()
+    var now = Date.now()
+    var due = outbox.filter(function (x) { return x.deliverAt <= now })
+    if (!due.length) { if (outbox.length && chatDlg && chatId) renderMsgs(false); return }
+    for (var i = 0; i < due.length; i++) {
+      var it = due[i]
+      outbox = outbox.filter(function (x) { return x.id !== it.id })
+      await outboxSave()
+      try {
+        if (it.fid === 'live') {
+          // 真后端只能在聊天页打开时补寄，没打开就等下次
+          if (L && L.signedIn && L.ov && chatId === 'live') await liveSendText(it.text)
+          else { outbox.push(it); await outboxSave(); continue }
+        } else {
+          push(it.fid, { from: 'me', type: 'text', text: it.text, t: it.deliverAt })
+          vibrate(8)
+          replyTo(it.fid, { type: 'text', text: it.text })
+        }
+      } catch (e) { outbox.push(it); await outboxSave() }
+    }
+    if (chatDlg && chatId) renderMsgs(false)
+    renderFriends()
+  }
+  async function scheduleText(fid, text, at, label) {
+    await outboxLoad()
+    var f = friend(fid)
+    outbox.push({ id: uid(), fid: fid, text: text, deliverAt: at, label: label, peerName: f ? f.name : '', createdAt: Date.now() })
+    await outboxSave()
+    if (chatId === fid) renderMsgs(true)
   }
   // 从屏幕左边缘往右拖，像 iPhone 一样拖回上一页
   function edgeSwipe(d) {
@@ -602,7 +732,7 @@
       c.append(reactBadges(m) || '')
       body = h('div', { class: 'pcf-cardwrap' }, c, extra)
     } else {
-      body = h('div', { class: 'pcf-bubble' + (m.status === 'sending' ? ' is-sending' : ''), text: m.text })
+      body = h('div', { class: 'pcf-bubble' + (m.status === 'sending' ? ' is-sending' : '') + ((m.text || '').length > 40 ? ' pcf-long' : ''), text: m.text })
       body.append(reactBadges(m) || '')
       if (extra) body = h('div', { class: 'pcf-colwrap' }, body, extra)
     }
@@ -619,13 +749,14 @@
     list.forEach(function (m, i) { if (m.type === 'card') lastCard = i })
     list.forEach(function (m, i) {
       var prev = list[i - 1], next = list[i + 1]
-      if (!prev || m.t - prev.t > 30 * 6e4) nodes.push(h('div', { class: 'pcf-sep', text: longTime(m.t) }))
+      if (!prev || m.t - prev.t > 30 * 6e4) nodes.push(h('div', { class: 'pcf-sep', text: poetic(m.t) }))
       nodes.push.apply(nodes, [].concat(msgEl(m, prev, (!next || next.t - m.t > 30 * 6e4) ? null : next, animateLast && i === list.length - 1, i === lastCard)))
     })
     var last = list[list.length - 1]
     if (chatId === 'live' && L && L.more) nodes.unshift(h('button', { type: 'button', class: 'pcf-older', text: L.loadingOld ? '正在加载…' : '查看更早的消息', onclick: liveOlder }))
-    if (last && last.from === 'me' && (last.status === 'sent' || last.status === 'read')) nodes.push(h('div', { class: 'pcf-receipt', text: last.status === 'read' ? '已读' : '已送达' }))
-    else if (last && last.from === 'me' && last.live && last.status === 'sending' && last.type === 'text') nodes.push(h('div', { class: 'pcf-receipt', text: '正在发送…' }))
+    if (last && last.from === 'me' && (last.status === 'sent' || last.status === 'read')) nodes.push(h('div', { class: 'pcf-receipt', text: last.status === 'read' ? '已读到这封信' : '信已寄到' }))
+    else if (last && last.from === 'me' && last.live && last.status === 'sending' && last.type === 'text') nodes.push(h('div', { class: 'pcf-receipt', text: '正在投递…' }))
+    pendingFor(chatId).forEach(function (item) { nodes.push(onwayEl(item)) })
     if (typing[chatId]) { var tf = friend(chatId); nodes.push(h('div', { class: 'pcf-msg them pcf-first pcf-last pcf-typing pcf-new' }, h('span', { class: 'pcf-face-slot' }, tf ? avatar(tf, 28) : null), h('div', { class: 'pcf-bubble' }, h('i'), h('i'), h('i')))) }
     var gap = box.scrollHeight - box.scrollTop - box.clientHeight, atBottom = gap < (chatId === 'live' ? 32 : 120)
     var keep = box.scrollTop

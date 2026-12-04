@@ -517,3 +517,77 @@ html.pc-native-keyboard .pcf-chat .pcf-jump { bottom: 74px; }
 .pcf-request > div { min-width: 0; overflow-wrap: anywhere; }
 .pcf-field { min-width: 0; }
 .pcf-box .pcf-request-btns button { min-height: 44px; }
+
+/* ================= 来信：手写体 · 邮戳 · 慢递 ================= */
+/* 信纸底 */
+.pcf-msgs{
+  gap:4px;
+  background-color:transparent;
+  background-image:
+    radial-gradient(130% 55% at 50% -6%, #ffffffb8, transparent 62%),
+    repeating-linear-gradient(180deg, transparent 0 26px, #a8442f08 26px 27px);
+}
+@media (prefers-color-scheme:dark){
+  .pcf-msgs{background-image:radial-gradient(120% 50% at 50% -6%, #ffffff0d, transparent 62%),repeating-linear-gradient(180deg,transparent 0 26px,#f5efe806 26px 27px)}
+}
+/* 气泡：一小张纸，手写体；超过 40 字回宋体，保证长段好读 */
+.pcf-bubble{font-family:var(--hand);font-size:19px;line-height:1.58;letter-spacing:.01em;padding:11px 16px 12px;border-radius:18px}
+.pcf-bubble.pcf-long{font-family:var(--serif,"Songti SC","Noto Serif SC",serif);font-size:16px;line-height:1.75}
+.them .pcf-bubble{background:#fffdf6;color:#3a2f22;border:1px solid #ecddc8;border-radius:18px 18px 18px 5px;box-shadow:0 1px 0 #fff inset,0 10px 18px -18px #6b4a3a99;transform:rotate(-.4deg)}
+.me .pcf-bubble{background:linear-gradient(180deg,#f8e3de,#f1d3ce);color:#43302c;border:1px solid #e7c6c1;border-radius:18px 18px 5px 18px;box-shadow:0 1px 0 #fff8f2 inset,0 10px 18px -18px #a8485e80;transform:rotate(.35deg)}
+@media (prefers-color-scheme:dark){
+  .them .pcf-bubble{background:#2a2320;color:#f2e9dd;border-color:#453831;box-shadow:0 1px 0 #ffffff0d inset,0 10px 20px -18px #000}
+  .me .pcf-bubble{background:linear-gradient(180deg,#4b3037,#422a30);color:#f8e8e4;border-color:#5d3c45;box-shadow:0 1px 0 #ffffff0d inset,0 10px 20px -18px #000}
+}
+/* 顶部压成一行：头像 + 名字 + 对方的近况 */
+.pcf-chat-top{padding-top:calc(env(safe-area-inset-top) + 6px);padding-bottom:6px}
+.pcf-who{flex-direction:row;align-items:center;gap:9px;justify-content:center}
+.pcf-who b{font-family:var(--hand);font-size:18px;font-weight:400}
+.pcf-who small{font-family:var(--serif,"Songti SC",serif);font-size:11.5px;letter-spacing:.02em;color:var(--text-faint)}
+/* 日期分隔：一封一封的邮戳 */
+.pcf-sep{align-self:stretch;position:relative;text-align:center;margin:22px 0 14px;padding:0 10px;font-family:var(--hand);font-size:11.5px;letter-spacing:.14em;color:#a8442f;opacity:.85}
+.pcf-sep::before,.pcf-sep::after{content:"";position:absolute;top:50%;width:calc(50% - 80px);border-top:1px dashed #a8442f3a}
+.pcf-sep::before{left:14px}
+.pcf-sep::after{right:14px}
+/* 回执像邮政回执 */
+.pcf-receipt{font-family:var(--hand);font-size:12.5px;letter-spacing:.06em;color:#a8442f;opacity:.8}
+/* 投进邮筒：空着时是灰的，写了字就亮起来 */
+.pcf-field .pcf-send{opacity:.34;transform:none;background:#c9bbae;box-shadow:none;transition:opacity .2s,background .25s,transform .3s var(--pcf-spring)}
+.pcf-field.has-text .pcf-send{opacity:1;background:radial-gradient(circle at 32% 26%,#c65d75,#a8485e 72%);box-shadow:0 6px 14px -8px #a8485ecc}
+.pcf-send.pcf-flown{animation:pcf-fly .5s var(--pcf-ease) both}
+@keyframes pcf-fly{0%{transform:none}40%{transform:translate(3px,-4px) rotate(-22deg) scale(1.12)}100%{transform:none}}
+/* 慢递入口：写了字才出现 */
+.pcf-slow{appearance:none;border:0;background:none;width:30px;height:30px;margin:5px 0;flex:none;display:grid;place-items:center;color:#a8485e;border-radius:999px;cursor:pointer;opacity:0;transform:scale(.6);transition:opacity .2s,transform .3s var(--pcf-spring);-webkit-tap-highlight-color:transparent}
+.pcf-slow svg{width:19px;height:19px}
+.pcf-field.has-text .pcf-slow{opacity:.85;transform:none}
+/* 明信片上的邮戳别再被裁掉：落到纸面里 */
+.pcf-card,.pcf-cardwrap{overflow:visible}
+.pcf-postmark{right:2px;top:6px;width:52px;height:52px}
+/* 慢递面板：标题与按钮也用手写体 */
+.pcf-sheet.pcf-slow .pcf-sheet-head h2{font-family:var(--hand);font-weight:400;font-size:22px;letter-spacing:.02em}
+.pcf-sheet.pcf-slow .pcf-primary{font-family:var(--hand);font-weight:400;font-size:20px;letter-spacing:.16em}
+/* 在路上 */
+.pcf-onway{display:flex;align-items:center;gap:11px;align-self:stretch;margin:12px 2px 2px;padding:11px 13px;border:1px dashed #c9a46a9c;border-radius:14px;background:linear-gradient(180deg,#fffdf6,#fdf5e7);animation:pcf-fade .4s both}
+@media (prefers-color-scheme:dark){.pcf-onway{background:linear-gradient(180deg,#241f1c,#2a2320);border-color:#6b573f8c}}
+.pcf-onway .pcf-env{position:relative;width:44px;height:30px;flex:none;border-radius:4px;background:linear-gradient(160deg,#f3e3cb,#e6cfa9);box-shadow:0 2px 6px -3px #6b4a3a80}
+.pcf-onway .pcf-env::before{content:"";position:absolute;inset:0;border-radius:4px;background:linear-gradient(155deg,transparent 48%,#d9bd93 49% 52%,transparent 53%),linear-gradient(205deg,transparent 48%,#d9bd93 49% 52%,transparent 53%)}
+.pcf-onway .pcf-env::after{content:"";position:absolute;right:-5px;top:-5px;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c8556d,#8e2f45 70%);box-shadow:0 1px 2px #0003}
+.pcf-onway b{display:block;font-family:var(--hand);font-size:18px;font-weight:400;color:#3b2f24}
+@media (prefers-color-scheme:dark){.pcf-onway b{color:#f2e9dd}}
+.pcf-onway small{display:block;margin-top:2px;font-size:12px;color:var(--text-faint)}
+.pcf-onway .pcf-route{height:1px;flex:1;margin-left:4px;border-top:1px dashed #a8442f4d;position:relative}
+.pcf-onway .pcf-route::after{content:"✈";position:absolute;right:-2px;top:-11px;font-size:12px;color:#a8442f}
+/* 慢递面板 */
+.pcf-sheet.pcf-slow .pcf-sheet-body{padding-bottom:4px}
+.pcf-slow-body p{margin:0 0 12px;font-size:12.5px;color:var(--text-faint);font-family:var(--serif,"Songti SC",serif)}
+.pcf-slow-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-family:var(--serif,"Songti SC",serif)}
+.pcf-slow-item{display:flex;align-items:center;gap:10px;padding:12px 13px;border-radius:14px;border:1px solid var(--line);background:var(--surface-1);font-size:15px;cursor:pointer;transition:transform .3s var(--pcf-spring)}
+.pcf-slow-item:active{transform:scale(.985)}
+.pcf-slow-item i{width:16px;height:16px;border-radius:50%;border:1.5px solid #c9a46ab0;flex:none;transition:background .2s,border-color .2s}
+.pcf-slow-item span{flex:1}
+.pcf-slow-item em{font-style:normal;font-size:11.5px;color:var(--text-faint);text-align:right}
+.pcf-slow-item.on{border-color:var(--rose);background:linear-gradient(180deg,#fffdf4,#fdf3e2);box-shadow:0 8px 18px -16px #a8442f88}
+@media (prefers-color-scheme:dark){.pcf-slow-item.on{background:linear-gradient(180deg,#2b2320,#322824)}}
+.pcf-slow-item.on i{border-color:#a8485e;background:radial-gradient(circle at 35% 30%,#c8556d,#8e2f45 70%)}
+.pcf-slow-when[hidden]{display:none}
+.pcf-slow-when{width:100%;height:44px;margin-top:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface-1);color:var(--text);font:inherit;font-size:14px;padding:0 12px}
