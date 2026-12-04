@@ -593,8 +593,9 @@
     var cls = 'pcf-msg ' + m.from + (first ? ' pcf-first' : '') + (last ? ' pcf-last' : '') + (isNew ? ' pcf-new' : '') + (m.reacts && (m.reacts.me || m.reacts.them) ? ' has-react' : '')
     var extra = null
     if (m.status === 'failed') extra = h('button', { type: 'button', class: 'pcf-failed', onclick: function () { retry(m) } }, h('i', { text: '!' }), (retryFns[m.id] || m.live) ? '没有寄出，点这里重试' : '没有寄出，点这里删掉')
-    var f = m.from === 'them' ? friend(chatId) : null
-    var face = m.from === 'them' ? h('span', { class: 'pcf-face-slot' }, last && f ? avatar(f, 28) : null) : null
+    var mine = m.from === 'me'
+    var f = mine ? (chatId === 'live' ? liveSelf() : null) : friend(chatId)
+    var face = f ? h('span', { class: 'pcf-face-slot' }, last ? avatar(f, 28) : null) : null
     var body
     if (m.type === 'card') {
       var c = cardEl(m, isNew)
@@ -605,7 +606,7 @@
       body.append(reactBadges(m) || '')
       if (extra) body = h('div', { class: 'pcf-colwrap' }, body, extra)
     }
-    var el = h('div', { class: cls, 'data-id': m.id }, face, body)
+    var el = h('div', { class: cls, 'data-id': m.id }, mine ? [body, face] : [face, body])
     delete m._pop
     if (m.type === 'card' && hint && !extra && m.status !== 'sending') return [el, h('small', { class: 'pcf-hint ' + m.from, text: chatId === 'live' ? '轻点看大图' : '轻点看大图 · 长按可以回应' })]
     return el
@@ -1257,20 +1258,27 @@
     }
   }
 
+  function liveSelf() {
+    var me = L?.ov?.me
+    return me ? { name: me.name || '我', avatar: avatarData(me), hue: 341 } : null
+  }
+
   function refreshChatProfile() {
-    var peer = livePeer(), header = chatDlg?.querySelector('.pcf-who')
-    if (!header || !peer) return
+    var peer = livePeer(), me = liveSelf(), header = chatDlg?.querySelector('.pcf-who')
+    if (!header || !peer || !me) return
     var name = header.querySelector('b')
     if (name.textContent !== peer.name) name.textContent = peer.name
-    var expected = peer.avatar || null
-    function updateFace(face, size) {
+
+    function updateFace(face, person, size) {
+      var expected = person.avatar || null
       var current = face.querySelector('img')?.getAttribute('src') || null
-      if (current !== expected || (!expected && face.textContent !== Array.from(peer.name)[0])) {
-        face.replaceWith(avatar(peer, size))
+      if (current !== expected || (!expected && face.textContent !== Array.from(person.name)[0])) {
+        face.replaceWith(avatar(person, size))
       }
     }
-    updateFace(header.querySelector('.pcf-avatar'), 34)
-    chatDlg.querySelectorAll('.pcf-face-slot .pcf-avatar').forEach(function (face) { updateFace(face, 28) })
+    updateFace(header.querySelector('.pcf-avatar'), peer, 34)
+    chatDlg.querySelectorAll('.pcf-msg.them > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, peer, 28) })
+    chatDlg.querySelectorAll('.pcf-msg.me > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, me, 28) })
   }
 
   function livePeer() {
@@ -1635,18 +1643,33 @@
     if (L.mode === 'error') kids.push(h('div', { class: 'pcf-box' }, h('p', { text: errText(L.error) }), h('button', { type: 'button', class: 'pcf-primary', text: '刷新网页', onclick: function () { location.reload() } })))
     else if (!ov) kids.push(liveLogin())
     else {
-      var copy = h('button', { type: 'button', text: '复制', onclick: function () {
-        ;(navigator.clipboard ? navigator.clipboard.writeText(showCode(ov.me.friendCode)) : Promise.reject()).then(function () { copy.textContent = '已复制'; vibrate(8) }, function () { copy.textContent = showCode(ov.me.friendCode) })
+      var code = h('code', { text: showCode(ov.me.friendCode) })
+      var copy = h('button', { type: 'button', class: 'pcf-account-copy', text: '复制', 'aria-live': 'polite', onclick: function () {
+        ;(navigator.clipboard ? navigator.clipboard.writeText(code.textContent) : Promise.reject()).then(function () {
+          copy.textContent = '已复制'
+          vibrate(8)
+        }, function () {
+          var selection = window.getSelection()
+          if (selection) {
+            var range = document.createRange()
+            range.selectNodeContents(code)
+            selection.removeAllRanges()
+            selection.addRange(range)
+          }
+          copy.textContent = '请长按复制'
+        })
       } })
-      var ownFace = avatar({ name: ov.me.name || '我', avatar: avatarData(ov.me), hue: 341 }, 44)
-      var editFace = Object.prototype.hasOwnProperty.call(ov.me, 'profileVersion')
-        ? h('button', { type: 'button', class: 'pcf-profile-trigger', 'aria-label': '编辑资料', onclick: openProfile },
-            ownFace, h('small', { text: '编辑资料' }))
-        : ownFace
-      kids.push(h('div', { class: 'pcf-mycode' },
-        editFace,
-        h('div', null, h('b', { text: ov.me.name || '我' }), h('small', { text: '我的好友码' })),
-        h('code', { text: showCode(ov.me.friendCode) }), copy))
+      var ownFace = avatar(liveSelf(), 44)
+      var ownName = h('b', { class: 'pcf-account-name', text: ov.me.name || '我' })
+      var identity = Object.prototype.hasOwnProperty.call(ov.me, 'profileVersion')
+        ? h('button', { type: 'button', class: 'pcf-account-main pcf-profile-trigger', 'aria-label': '编辑资料', onclick: openProfile },
+            ownFace, ownName, h('span', { class: 'pcf-account-edit', text: '编辑资料' }))
+        : h('div', { class: 'pcf-account-main' }, ownFace, ownName)
+      kids.push(h('section', { class: 'pcf-mycode pcf-account', 'aria-label': '我的资料' },
+        identity,
+        h('div', { class: 'pcf-account-code' },
+          h('div', { class: 'pcf-account-code-details' }, h('small', { text: '我的好友码' }), code),
+          copy)))
       var peer = livePeer()
       if (ov.connection === 'connected') {
         var lm = state.msgs.live[state.msgs.live.length - 1]

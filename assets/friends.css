@@ -429,3 +429,83 @@ html.pc-native-keyboard .pcf-chat .pcf-jump { bottom: 74px; }
 .pcf-profile-file input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
 .pcf-profile .pcf-label { display: grid; gap: 6px; }
 .pcf-profile-remove[hidden] { display: none; }
+
+/* The identity and code each get a full row so long names never push Copy out. */
+.pcf-mycode.pcf-account {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  transition: none;
+  transform: none;
+}
+.pcf-account .pcf-account-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  min-width: 0;
+  gap: 10px;
+  align-items: center;
+  justify-items: start;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  text-align: start;
+  color: var(--text);
+}
+.pcf-account-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.pcf-account-edit {
+  color: var(--text-dim);
+  border: 1px solid var(--pcf-hair);
+  border-radius: 999px;
+  padding: 5px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pcf-account-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px 6px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.pcf-account-code-details { min-width: 0; display: grid; gap: 4px; }
+.pcf-account .pcf-account-code code {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  white-space: nowrap;
+  background: transparent;
+  user-select: all;
+  letter-spacing: .08em;
+  color: var(--text);
+}
+.pcf-account-copy {
+  flex: none;
+  min-width: 56px;
+  min-height: 44px;
+  max-width: 50%;
+  padding: 0 9px;
+  border: 1px solid var(--pcf-hair);
+  border-radius: 999px;
+  background: var(--surface-1);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.pcf-account :is(.pcf-account-main, .pcf-account-copy):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Match the status to the bubble edge, leaving a slot for the sender's avatar. */
+.pcf-msg.me:has(> .pcf-face-slot) + .pcf-receipt,
+.pcf-msg.me:has(> .pcf-face-slot) + .pcf-hint.me,
+.pcf-msg.me:has(> .pcf-face-slot) + .pcf-hint.me + .pcf-receipt {
+  margin-inline-end: 34px;
+}
