@@ -304,17 +304,22 @@
   function setImg(img, key) { mediaUrl(key).then(function (u) { if (u) img.src = u }) }
 
   // ---------- 弹层基础：动画开关、返回键 ----------
+  var touchDialogs = matchMedia('(pointer: coarse)')
   function openDialog(d, cls) {
+    if (touchDialogs.matches) d.classList.add(cls || 'pcf-in')
     if (!d.isConnected) document.body.append(d)
     if (!d.open) {
+      // Focus a control when opening; focus text fields only on user interaction.
+      var initial = d.querySelector('button:not([disabled])')
+      initial?.setAttribute('autofocus', '')
       d.showModal()
-      // 打开时不让第一个按钮带上焦点框
-      d.tabIndex = -1
-      try { d.focus({ preventScroll: true }) } catch (e) {}
+      initial?.removeAttribute('autofocus')
     }
     document.documentElement.classList.add('pcf-open')
-    void d.offsetWidth
-    requestAnimationFrame(function () { d.classList.add(cls || 'pcf-in') })
+    if (!touchDialogs.matches) {
+      void d.offsetWidth
+      requestAnimationFrame(function () { if (d.open && !d._closing) d.classList.add(cls || 'pcf-in') })
+    }
   }
   function closeDialog(d, ms) {
     return new Promise(function (ok) {
@@ -329,7 +334,7 @@
         if (!document.querySelector('dialog.pcf-page[open],dialog.pcf-sheet[open],dialog.pcf-viewer[open]')) document.documentElement.classList.remove('pcf-open')
         d.dispatchEvent(new Event('pcf-closed'))
         ok()
-      }, reduced() ? 10 : ms || 300)
+      }, touchDialogs.matches || reduced() ? 0 : ms || 300)
     })
   }
   // 重画整页时，留住挂在这页上的通知和提示
@@ -449,15 +454,14 @@
     var input = h('input', { type: 'text', placeholder: '写点什么…', enterkeyhint: 'send', maxlength: '500', 'aria-label': '消息',
       oninput: function () { field.classList.toggle('has-text', !!input.value.trim()) },
       onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendText() } } })
-    var field = h('div', { class: 'pcf-field' }, input, h('button', { type: 'button', class: 'pcf-send', 'aria-label': '发送', html: SVG.up, onclick: sendText }))
+    var field = h('div', { class: 'pcf-field' }, input, h('button', { type: 'button', class: 'pcf-send', 'aria-label': '发送', html: SVG.up, onpointerdown: function (event) { event.preventDefault() }, onclick: sendText }))
     function sendText() {
       var t = input.value.trim(); if (!t) return
       input.value = ''; field.classList.remove('has-text')
-      if (id === 'live') { liveSendText(t); input.focus(); return }
+      if (id === 'live') { liveSendText(t); return }
       push(id, { from: 'me', type: 'text', text: t })
       vibrate(8)
       replyTo(id, { type: 'text', text: t })
-      input.focus()
     }
     refill(chatDlg, [
       h('div', { class: 'pcf-chat-top' },
@@ -843,7 +847,6 @@
         } })))
       btn.disabled = false
     })
-    setTimeout(function () { try { input.focus({ preventScroll: true }) } catch (e) {} }, 420)
   }
 
   // 在聊天里挑一张寄出
@@ -1637,7 +1640,7 @@
   window.addEventListener('postcard:keyboard', function (event) {
     if (event.detail.inset <= event.detail.previous || !chatDlg?.open) return
     var messages = chatDlg.querySelector('.pcf-msgs')
-    if (messages) messages.scrollTop = messages.scrollHeight
+    if (messages && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 180) messages.scrollTop = messages.scrollHeight
   })
 
   // ---------- 启动 ----------
