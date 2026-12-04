@@ -424,3 +424,37 @@ html:has(main .import-page) {
 .home-page {
   overflow-x: clip;
 }
+
+/* Keep the selection count next to its control and give every batch action its own tap target. */
+.gallery-tools .batch-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.batch-selection-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 8px 12px;
+}
+.gallery-tools .batch-actions button,
+.gallery-page .batch-sheet button,
+.gallery-page .batch-sheet select,
+.gallery-page .batch-sheet input {
+  min-height: 48px;
+}
+.gallery-tools .batch-actions button {
+  min-width: 48px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.gallery-page .batch-sheet .batch-create-category {
+  justify-self: start;
+}
+.gallery-page .batch-sheet:focus-within {
+  --batch-keyboard-inset: max(env(keyboard-inset-height, 0px), var(--batch-viewport-inset, 0px));
+  translate: 0 calc(-1 * var(--batch-keyboard-inset));
+  max-height: min(calc(100dvh - 24px), calc(100vh - var(--batch-keyboard-inset) - 24px));
+  overflow-y: auto;
+}
