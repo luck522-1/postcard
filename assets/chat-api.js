@@ -48,13 +48,16 @@ export function createChatApi(app) {
   const auth = typeof app.auth === 'function' ? app.auth() : app.auth;
   const db = app.rdb();
   const storage = app.storage.from(BUCKET);
+  let selectedPeer = null;
+  const scoped = (name, params = {}, peer = selectedPeer) => peer
+    ? rpc('social_' + name, { ...params, p_peer: peer }) : rpc(name, params);
 
   async function rpc(name, params = {}) {
     return resultData(await db.rpc('postcard_chat_' + name, params));
   }
 
-  function sendMessage(clientId, kind, text, card = null) {
-    return rpc('send', { p_client_id: clientId, p_kind: kind, p_body: text, p_card: card });
+  function sendMessage(clientId, kind, text, card = null, peer = selectedPeer) {
+    return scoped('send', { p_client_id: clientId, p_kind: kind, p_body: text, p_card: card }, peer);
   }
 
   async function upload(path, image) {
@@ -62,31 +65,46 @@ export function createChatApi(app) {
   }
 
   async function sendMedia({ clientId, kind, front, back, text, card, onPhase }) {
+    const peer = selectedPeer;
     requireClientId(clientId);
     requireJpeg(front);
     if (back) requireJpeg(back);
 
     onPhase?.('uploading');
-    const paths = await rpc('prepare', {
+    const paths = await scoped('prepare', {
       p_client_id: clientId,
       p_kind: kind,
       p_has_back: Boolean(back),
-    });
+    }, peer);
     if (!paths.frontUploaded) await upload(paths.front, front);
     if (back && !paths.backUploaded) await upload(paths.back, back);
 
     onPhase?.('sending');
-    return sendMessage(clientId, kind, text, card);
+    return sendMessage(clientId, kind, text, card, peer);
   }
 
   return {
+    selectPeer(id) { selectedPeer = id || null; },
+
+    async signUp({ email, password }) {
+      const data = resultData(await auth.signUp({ email: email.trim(), password }));
+      if (data?.verifyOtp) return { verify: async (code) => resultData(await data.verifyOtp({ token: code.trim() })) };
+      const session = resultData(await auth.getSession());
+      if (!session?.session) throw new Error('CHAT_VERIFY_EMAIL');
+      return {};
+    },
+
+    async join(name) { return rpc('join', { p_name: name }); },
+
     async isSignedIn() {
       const data = resultData(await auth.getSession());
       return Boolean(data?.session);
     },
 
     async signIn({ username, password }) {
-      resultData(await auth.signInWithPassword({ username: username.trim(), password }));
+      selectedPeer = null;
+      const identity = username.trim();
+      resultData(await auth.signInWithPassword({ [identity.includes('@') ? 'email' : 'username']: identity, password }));
       return rpc('overview');
     },
 
@@ -95,39 +113,42 @@ export function createChatApi(app) {
     },
 
     getOverview() {
-      return rpc('overview');
+      return scoped('overview');
     },
 
     getProfileAvatars() {
       return rpc('profile_avatars');
     },
 
-    updateProfile({ name, changeAvatar = false, avatarJpeg = null }) {
-      return rpc('update_profile', {
+    async updateProfile({ name, changeAvatar = false, avatarJpeg = null }) {
+      await rpc('update_profile', {
         p_name: name,
         p_change_avatar: changeAvatar,
         p_avatar_jpeg: avatarJpeg,
       });
+      return scoped('overview');
     },
 
-    requestFriend(code) {
-      return rpc('request', { p_code: code });
+    async requestFriend(code) {
+      await rpc('request', { p_code: code });
+      return scoped('overview');
     },
 
-    respondToFriendRequest(accept) {
-      return rpc('respond', { p_accept: accept });
+    async respondToFriendRequest(accept, peer = selectedPeer) {
+      await scoped('respond', { p_accept: accept }, peer);
+      return scoped('overview');
     },
 
     listMessages({ before = null, after = null, limit = 30 } = {}) {
       if (before !== null) requireCursor(before);
       if (after !== null) requireCursor(after);
       if (before !== null && after !== null) throw new TypeError('Use one message cursor at a time.');
-      return rpc('messages', { p_before: before, p_after: after, p_limit: limit });
+      return scoped('messages', { p_before: before, p_after: after, p_limit: limit });
     },
 
     markRead(id) {
       requireCursor(id);
-      return rpc('mark_read', { p_id: id });
+      return scoped('mark_read', { p_id: id });
     },
 
     sendText({ clientId, text }) {
