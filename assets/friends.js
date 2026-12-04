@@ -586,6 +586,7 @@
     return '还有 ' + Math.round(h / 24) + ' 天'
   }
   function pendingFor(fid) { return outbox.filter(function (x) { return x.fid === fid }) }
+  function livePeerId() { return L && L.ov && L.ov.peer ? (L.activePeer || L.ov.peer.id) : '' }
   function onwayEl(item) {
     var left = item.deliverAt - Date.now()
     var to = item.peerName || '对方'
@@ -606,8 +607,9 @@
       await outboxSave()
       try {
         if (it.fid === 'live') {
-          // 真后端只能在聊天页打开时补寄，没打开就等下次
-          if (L && L.signedIn && L.ov && chatId === 'live') await liveSendText(it.text)
+          // 真后端只能在打开着这段对话时补寄，而且不能寄错人
+          var peerNow = livePeerId()
+          if (L && L.signedIn && L.ov && chatId === 'live' && (!it.peerId || it.peerId === peerNow)) await liveSendText(it.text)
           else { outbox.push(it); await outboxSave(); continue }
         } else {
           push(it.fid, { from: 'me', type: 'text', text: it.text, t: it.deliverAt })
@@ -622,7 +624,7 @@
   async function scheduleText(fid, text, at, label) {
     await outboxLoad()
     var f = friend(fid)
-    outbox.push({ id: uid(), fid: fid, text: text, deliverAt: at, label: label, peerName: f ? f.name : '', createdAt: Date.now() })
+    outbox.push({ id: uid(), fid: fid, text: text, deliverAt: at, label: label, peerName: f ? f.name : '', peerId: fid === 'live' ? livePeerId() : '', createdAt: Date.now() })
     await outboxSave()
     if (chatId === fid) renderMsgs(true)
   }
