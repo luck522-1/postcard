@@ -124,8 +124,8 @@ export function createChatApi(app) {
       resultData(await auth.signOut());
     },
 
-    getOverview() {
-      return scoped('overview');
+    getOverview(peer = selectedPeer) {
+      return scoped('overview', {}, peer);
     },
 
     getProfileAvatars() {
@@ -142,7 +142,8 @@ export function createChatApi(app) {
     },
 
     async requestFriend(code) {
-      await rpc('request', { p_code: code });
+      const result = await rpc('request', { p_code: code });
+      if (result?.error) throw new Error(result.error);
       return scoped('overview');
     },
 
