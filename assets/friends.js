@@ -1842,36 +1842,47 @@
       if (L.epoch !== epoch) return
       p.running = false
       if (p.done) return
+      var code = errCode(e)
+      // 图片在服务器上已经有了但归属/路径对不上（已存在、没传完）：自动换新 clientId 再来一次
+      if (!p.freshTried && p.kind !== 'text' && (code === 'CHAT_UPLOAD_INCOMPLETE' || /already exists|already_exists|ObjectExists/i.test(String((e && e.message) || '')))) {
+        p.freshTried = true
+        if (await rotatePendingCid(p)) { p.status = 'sending'; p.error = ''; liveBuild(false); liveRun(p); return }
+      }
       p.status = 'failed'
       p.error = String((e && (e.message || e.code)) || '')
       liveBuild(false)
-      if (errCode(e) === 'CHAT_RETRY_MISMATCH') {
+      if (code === 'CHAT_RETRY_MISMATCH') {
         // 同一个 clientId 的内容和服务器上的对不上，不能再重试了
         L.pending = L.pending.filter(function (x) { return x !== p }); liveSavePending(); liveBuild(false)
       }
       toast('没能寄出：' + errText(e))
-      if (errCode(e) === 'AUTH_SESSION_MISSING') liveSignedOut()
+      if (code === 'AUTH_SESSION_MISSING') liveSignedOut()
     }
   }
-  // 重试：如果上次是上传阶段出的问题（图片已存在/没传完），换一个新的 clientId 重新寄，绕开冲突的路径
+  // 换一个新的 clientId 重发：服务器上的图片路径跟着换，避开“已存在/不属于本会话”的死胡同
+  async function rotatePendingCid(p) {
+    if (p.kind === 'text') return false
+    var fresh = L.newId()
+    try {
+      var front = await kvGet('media', 'lp:' + p.cid + ':f')
+      if (!front) return false
+      await kvPut('media', 'lp:' + fresh + ':f', front)
+      if (p.hasBack) {
+        var back = await kvGet('media', 'lp:' + p.cid + ':b')
+        if (!back) return false
+        await kvPut('media', 'lp:' + fresh + ':b', back)
+      }
+    } catch (e) { return false }
+    p.cid = fresh
+    await liveSavePending()
+    return true
+  }
+  // 重试：带图的消息一律换新 clientId（上次的图可能已经在服务器上但归属/路径对不上）
   async function liveRetry(cid) {
     var p = L && L.pending.find(function (x) { return x.cid === cid })
     if (!p) return
-    var stale = /already exists|already_exists|ObjectExists|CHAT_UPLOAD_INCOMPLETE|CHAT_INVALID_MEDIA/i.test(p.error || '')
-    if (stale && p.kind !== 'text') {
-      var fresh = L.newId()
-      try {
-        var front = await kvGet('media', 'lp:' + p.cid + ':f')
-        if (front) await kvPut('media', 'lp:' + fresh + ':f', front)
-        if (p.hasBack) {
-          var back = await kvGet('media', 'lp:' + p.cid + ':b')
-          if (back) await kvPut('media', 'lp:' + fresh + ':b', back)
-        }
-      } catch (e) {}
-      p.cid = fresh
-      p.error = ''
-      await liveSavePending()
-    }
+    if (p.kind !== 'text') await rotatePendingCid(p)
+    p.error = ''
     liveRun(p)
   }
   function liveQueue(p) {
