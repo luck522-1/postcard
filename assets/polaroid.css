@@ -478,3 +478,24 @@ html:has(main .import-page) {
   -webkit-touch-callout: none;
   user-select: none;
 }
+
+.collection-add-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 10px 16px;
+}
+.collection-add-actions .action,
+.collection-add-back {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.collection-add-back {
+  padding-inline: 6px;
+  margin-bottom: 8px;
+}
+.gallery-tools .collection-pick-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
