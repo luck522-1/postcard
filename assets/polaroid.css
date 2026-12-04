@@ -366,16 +366,11 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 /* Follow the keyboard's position without restarting sheet or backdrop animations. */
 dialog.sheet[open] {
   bottom: var(--pc-keyboard-inset, 0px);
-  max-height: clamp(0px, calc(100dvh - var(--pc-keyboard-inset, 0px) - 24px), 85dvh);
+  max-height: clamp(0px, calc(100dvh - var(--pc-keyboard-inset, 0px) - var(--pc-keyboard-top, 0px) - 24px), 85dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 dialog.sheet input:not([type="checkbox"]):not([type="radio"]) { font-size: max(16px, 1em); }
-
-/* 刚打开应用：等首屏照片都准备好再一次性显示，不再一块一块地闪出来 */
-#app{transition:opacity .16s ease-out}
-.pc-booting #app{opacity:0;animation:pc-boot-failsafe 0s 1.6s forwards}
-@keyframes pc-boot-failsafe{to{opacity:1}}
 
 /* 换页不抖：新页面直接出现，里面的卡片不播放位移和缩放过渡 */
 .page-forward-enter-from,.page-back-enter-from{transform:none}
@@ -495,4 +490,37 @@ html:has(main .import-page) {
 }
 .gallery-tools .collection-pick-actions {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Keep input surfaces inside the visible area, including the postcard editor and chat login. */
+dialog.detail[open]:has(.detail-edit) {
+  top: var(--pc-keyboard-top, 0px);
+  bottom: var(--pc-keyboard-inset, 0px);
+  height: auto;
+  overflow: auto;
+  scroll-padding: 12px;
+}
+html.pc-text-entry {
+  scroll-padding-block-end: calc(var(--pc-keyboard-inset, 0px) + 20px);
+}
+html.pc-text-entry :is(dialog[open], .bottom-nav, .nav-indicator) {
+  animation: none !important;
+  transition: none !important;
+}
+html.pc-text-entry dialog[open]::backdrop {
+  transition: none !important;
+}
+@media (pointer: coarse) {
+  html.pc-text-entry :is(.bottom-nav, .nav-wake) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .detail-top {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+/* Prevent automatic input zoom from invalidating keyboard measurements. */
+.gallery-tools .gallery-search input, .import-page .draft-title input {
+  font-size: max(16px, 1em);
 }

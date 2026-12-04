@@ -211,80 +211,73 @@
     }
   }, true)
 
-  // Use one keyboard inset for both native dialogs and chat. Read once per frame.
+  // Keep the layout viewport stable. Browsers can either resize the visible area,
+  // report a keyboard rectangle, or resize the whole window.
   var keyboard = navigator.virtualKeyboard
   var viewport = window.visualViewport
+  var editable = 'textarea, input:not([type]), input:is([type=text],[type=search],[type=email],[type=number],[type=url],[type=tel],[type=password]), [contenteditable]:not([contenteditable=false])'
   var keyboardInset = 0
+  var keyboardTop = 0
+  var textEntry = false
   var keyboardFrame = 0
-  if (keyboard) {
-    try { keyboard.overlaysContent = true } catch (e) {}
-    keyboard.addEventListener('geometrychange', requestKeyboardFit)
-  }
-  if (viewport) {
-    viewport.addEventListener('resize', requestKeyboardFit)
-    viewport.addEventListener('scroll', requestKeyboardFit)
-  }
-  window.addEventListener('resize', requestKeyboardFit)
+  var clearKeyboardTimer = 0
 
   function requestKeyboardFit() {
     if (!keyboardFrame) keyboardFrame = requestAnimationFrame(fitKeyboard)
   }
 
-  function fitKeyboard() {
-    keyboardFrame = 0
-    var height = root.clientHeight
-    var rect = keyboard && keyboard.boundingRect
-    var inset = rect && rect.height > 0 ? height - rect.top : 0
-    if (viewport && Math.abs(viewport.scale - 1) < 0.02) {
-      var visualInset = height - viewport.height - viewport.offsetTop
-      // Small viewport changes also happen as the browser toolbar moves.
-      if (visualInset >= 60) inset = Math.max(inset, visualInset)
-    }
-    inset = Math.min(height, Math.max(0, Math.round(inset)))
-    if (inset === keyboardInset) return
-
+  function applyKeyboardFit(inset, top, editing) {
+    if (inset === keyboardInset && top === keyboardTop && editing === textEntry) return
     var previous = keyboardInset
     keyboardInset = inset
+    keyboardTop = top
+    textEntry = editing
     root.style.setProperty('--pc-keyboard-inset', inset + 'px')
+    root.style.setProperty('--pc-keyboard-top', top + 'px')
+    root.classList.toggle('pc-text-entry', editing)
     window.dispatchEvent(new CustomEvent('postcard:keyboard', { detail: { inset: inset, previous: previous } }))
-
-    var field = document.activeElement
-    if (previous || !inset || !field?.matches('input, textarea, [contenteditable]') || field.closest('dialog')) return
-    if (field.getBoundingClientRect().bottom > height - inset - 12) {
-      field.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-    }
   }
 
-  // 10. 刚打开应用时，等首屏的照片都解码好再显示
-  if (root.classList.contains('pc-booting')) {
-    var bootStart = performance.now()
-    var bootCheck = function () {
-      var t = performance.now() - bootStart
-      var main = document.querySelector('#app main')
-      var photos = main ? main.querySelectorAll('.photo') : []
-      var vh = window.innerHeight, seen = 0, done = true, imgs = []
-      for (var i = 0; i < photos.length; i++) {
-        var r = photos[i].getBoundingClientRect()
-        if (r.bottom < 0 || r.top > vh || !r.width) continue
-        seen++
-        var img = photos[i].querySelector('img')
-        if (!img && photos[i].textContent.trim()) continue
-        if (!img || !img.complete || !img.naturalWidth) { done = false; break }
-        imgs.push(img)
+  function fitKeyboard() {
+    keyboardFrame = 0
+    var editing = !!document.activeElement?.matches(editable)
+    var height = root.clientHeight
+    var top = 0
+    var rect = keyboard && keyboard.boundingRect
+    var inset = rect && rect.height > 0 ? height - rect.top : 0
+    if (viewport && Math.abs(viewport.scale - 1) < 0.02 && (editing || keyboardInset > 0 || keyboardTop > 0)) {
+      var visualInset = Math.round(height - viewport.height - viewport.offsetTop)
+      // Filter browser chrome movement when the keyboard isn't open yet.
+      if (height - viewport.height >= (keyboardInset || keyboardTop ? 24 : 80)) {
+        inset = Math.max(inset, visualInset)
+        top = Math.max(0, Math.round(viewport.offsetTop))
       }
-      var loading = main && /正在读取/.test(main.textContent)
-      var show = function () { root.classList.remove('pc-booting') }
-      if (t > 1400) return show()
-      if (main && !loading && seen && done) {
-        Promise.all(imgs.map(function (im) { return im.decode().catch(function () {}) })).then(function () { requestAnimationFrame(show) })
-        setTimeout(show, 300)
-        return
-      }
-      if (main && !loading && !seen && t > 450) return show()
-      requestAnimationFrame(bootCheck)
     }
-    requestAnimationFrame(bootCheck)
+    inset = Math.min(height, Math.max(0, Math.round(inset)))
+
+    if (!inset && !top && (keyboardInset || keyboardTop)) {
+      // A brief zero can arrive between resize and scroll during keyboard animation.
+      if (!clearKeyboardTimer) {
+        clearKeyboardTimer = setTimeout(function () {
+          clearKeyboardTimer = 0
+          applyKeyboardFit(0, 0, !!document.activeElement?.matches(editable))
+        }, 100)
+      }
+      return
+    }
+    clearTimeout(clearKeyboardTimer)
+    clearKeyboardTimer = 0
+    applyKeyboardFit(inset, top, editing || inset > 0 || top > 0)
   }
+
+  keyboard?.addEventListener('geometrychange', requestKeyboardFit)
+  viewport?.addEventListener('resize', requestKeyboardFit)
+  viewport?.addEventListener('scroll', requestKeyboardFit)
+  window.addEventListener('resize', requestKeyboardFit)
+  window.addEventListener('pageshow', requestKeyboardFit)
+  document.addEventListener('focusin', requestKeyboardFit)
+  document.addEventListener('focusout', requestKeyboardFit)
+  requestKeyboardFit()
 
   // 11. 换页时先关掉页面里的过渡动画一小会儿，避免卡片从初始位置滑到最终位置造成抖动和放大
   var lastPage = null, enterTimer = 0
