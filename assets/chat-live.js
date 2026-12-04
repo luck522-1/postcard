@@ -2,7 +2,7 @@
 //   ?chat=mock          → 模拟接口（chat-mock.js，同一浏览器两个标签页可以互聊）
 //   chat-config.js 填好 → 真实 CloudBase
 //   都没有              → null，friends.js 保持原来的本机演示
-import { createChatApi, newClientId } from './chat-api.js';
+import { createChatApi, newClientId } from './chat-api.js?v=20261204-chat-profile';
 
 function loadScript(src) {
   return new Promise((ok, no) => {
@@ -16,7 +16,7 @@ function loadScript(src) {
 async function boot() {
   const url = new URL(location.href);
   if (url.searchParams.get('chat') === 'mock') {
-    const { createMockApp, resetMockServer } = await import('./chat-mock.js');
+    const { createMockApp, resetMockServer } = await import('./chat-mock.js?v=20261204-chat-profile');
     if (url.searchParams.get('reset') === '1') resetMockServer();
     return { mode: 'mock', api: createChatApi(createMockApp()), newClientId };
   }

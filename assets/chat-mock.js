@@ -67,8 +67,8 @@ function overview(s, uid) {
     } else connection = pair.requester === uid ? 'outgoing' : 'incoming';
   }
   return {
-    me: { id: account.id, name: account.name, friendCode: account.code },
-    peer: other ? { id: other.id, name: other.name } : null,
+    me: { id: account.id, name: account.name, friendCode: account.code, profileVersion: account.avatarVersion ?? null },
+    peer: other ? { id: other.id, name: other.name, profileVersion: connection === 'connected' ? other.avatarVersion ?? null : null } : null,
     connection, readThrough: String(readThrough), peerReadThrough: String(peerReadThrough), unreadCount,
   };
 }
@@ -88,6 +88,26 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const RPC = {
   overview(s, uid) { return overview(s, uid); },
+  profile_avatars(s, uid) {
+    return Object.fromEntries(s.members
+      .filter((m) => m.avatarJpeg && (m.id === uid || m.id === peerOf(s, uid)))
+      .map((m) => [m.id, { version: m.avatarVersion, jpeg: m.avatarJpeg }]));
+  },
+  update_profile(s, uid, { p_name, p_change_avatar, p_avatar_jpeg }) {
+    const name = typeof p_name === 'string' ? p_name.trim() : '';
+    if (!name || Array.from(name).length > 40 || /[\u0000-\u001f\u007f]/.test(name)) throw 'CHAT_INVALID_PROFILE_NAME';
+    if (typeof p_change_avatar !== 'boolean' ||
+        (p_avatar_jpeg !== null && (!p_change_avatar || typeof p_avatar_jpeg !== 'string' ||
+          p_avatar_jpeg.length < 8 || p_avatar_jpeg.length > 49152 || p_avatar_jpeg.length % 4 ||
+          !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(p_avatar_jpeg)))) throw 'CHAT_INVALID_AVATAR';
+    const me = s.members.find((m) => m.id === uid);
+    me.name = name;
+    if (p_change_avatar) {
+      me.avatarJpeg = p_avatar_jpeg;
+      me.avatarVersion = p_avatar_jpeg ? uuid() : null;
+    }
+    return overview(s, uid);
+  },
   request(s, uid, { p_code }) {
     const code = String(p_code || '').trim().replace(/-/g, '').toUpperCase();
     const peer = s.members.find((m) => m.code === code);
