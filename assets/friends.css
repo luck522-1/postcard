@@ -616,6 +616,7 @@ html.pc-native-keyboard .pcf-chat .pcf-jump { bottom: 74px; }
 .pcf-reactbar .pcf-act{width:auto;height:36px;padding:0 13px;border-radius:11px;font-family:var(--serif,"Songti SC",serif);font-size:14px;color:var(--text-dim);display:block;transform:none;opacity:1;transition:background-color .18s}
 .pcf-reactbar.on .pcf-act{transform:none;opacity:1}
 .pcf-reactbar .pcf-act:active{background:var(--accent-soft);transform:none}
+.pcf-reactbar.pcf-actions-only{padding:5px 6px;border-radius:16px}
 /* 引用条（输入框上方） */
 .pcf-quotebar{display:none;align-items:center;gap:8px;margin:0 12px 4px;padding:7px 12px;border-radius:12px;background:var(--accent-soft);color:var(--text-dim);font-family:var(--serif,"Songti SC",serif);font-size:12.5px}
 .pcf-quotebar.on{display:flex}

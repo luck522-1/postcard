@@ -808,17 +808,16 @@
   var pressT = 0, pressAt = null, swallowClick = 0, reactClose = null
   function setupReactions(box) {
     box.addEventListener('pointerdown', function (e) {
-      if (chatId === 'live') return
       var t = e.target.closest('.pcf-bubble, .pcf-card'); if (!t || t.closest('.pcf-typing')) return
       var row = t.closest('.pcf-msg'); if (!row || !row.dataset.id) return
       pressAt = { x: e.clientX, y: e.clientY }
       clearTimeout(pressT)
       t.classList.add('pcf-pressing')
-      var id = row.dataset.id, kind = t.classList.contains('pcf-card') ? '.pcf-card' : '.pcf-bubble'
+      var id = row.dataset.id, kind = t.classList.contains('pcf-card') ? '.pcf-card' : '.pcf-bubble', live = chatId === 'live'
       pressT = setTimeout(function () {
         // 期间聊天可能重画过，按 id 重新找到这条
         var cur = box.querySelector('[data-id="' + id + '"] ' + kind) || t
-        cur.classList.remove('pcf-pressing'); pressAt = null; swallowClick = Date.now(); openReactBar(cur, id)
+        cur.classList.remove('pcf-pressing'); pressAt = null; swallowClick = Date.now(); openReactBar(cur, id, live)
       }, 430)
     })
     function cancel(e) {
@@ -841,7 +840,7 @@
     }, true)
     box.addEventListener('contextmenu', function (e) { if (e.target.closest('.pcf-bubble, .pcf-card')) e.preventDefault() })
   }
-  function openReactBar(target, id) {
+  function openReactBar(target, id, actionsOnly) {
     var m = (state.msgs[chatId] || []).find(function (x) { return x.id === id }); if (!m) return
     vibrate(12)
     var r = target.getBoundingClientRect(), host = chatDlg
@@ -850,24 +849,27 @@
     var ghost = target
     ghost.classList.add('pcf-lifted')
     var mine = m.from === 'me'
-    var row = h('div', { class: 'pcf-react-row' }, REACTS.map(function (e, i) {
+    // 真后端的消息每轮都会重建，动作执行时按 id 重新取一次
+    function current() { return (state.msgs[chatId] || []).find(function (x) { return x.id === id }) || m }
+    var row = actionsOnly ? null : h('div', { class: 'pcf-react-row' }, REACTS.map(function (e, i) {
       return h('button', { type: 'button', role: 'menuitem', class: m.reacts && m.reacts.me === e ? 'on' : null, style: { '--i': i }, text: e, 'aria-label': '回应 ' + e, onclick: function (ev) {
         ev.stopPropagation()
-        m.reacts = m.reacts || {}
-        m.reacts.me = m.reacts.me === e ? null : e
-        m._pop = true
+        var cur = current()
+        cur.reacts = cur.reacts || {}
+        cur.reacts.me = cur.reacts.me === e ? null : e
+        cur._pop = true
         vibrate(8); save(); close(); renderMsgs(false)
       } })
     }))
     var acts = []
-    if (m.type === 'text' && m.text) acts.push({ label: '复制', run: function () { copyText(m.text) } })
-    acts.push({ label: '引用', run: function () { setQuote(m, mine); renderMsgs(false) } })
-    if (mine && Date.now() - m.t < 12e4) acts.push({ label: '撤回', run: function () { recall(m) } })
-    acts.push({ label: '删除', run: function () { removeLocal(m) } })
+    if (m.type === 'text' && m.text) acts.push({ label: '复制', run: function () { copyText(current().text) } })
+    acts.push({ label: '引用', run: function () { setQuote(current(), mine); renderMsgs(false) } })
+    if (mine && Date.now() - m.t < 12e4) acts.push({ label: '撤回', run: function () { recall(current()) } })
+    acts.push({ label: '删除', run: function () { removeLocal(current()) } })
     var actions = h('div', { class: 'pcf-react-row pcf-actions' }, acts.map(function (a) {
       return h('button', { type: 'button', role: 'menuitem', class: 'pcf-act', text: a.label, onclick: function (ev) { ev.stopPropagation(); close(); a.run() } })
     }))
-    var bar = h('div', { class: 'pcf-reactbar pcf-rich', role: 'menu' }, row, actions)
+    var bar = h('div', { class: 'pcf-reactbar pcf-rich' + (actionsOnly ? ' pcf-actions-only' : ''), role: 'menu' }, row, actions)
     function close() { reactClose = null; shade.classList.remove('on'); bar.classList.remove('on'); ghost.classList.remove('on'); setTimeout(function () { shade.remove(); bar.remove(); ghost.classList.remove('pcf-lifted') }, 260) }
     shade.addEventListener('click', function () { if (Date.now() - swallowClick > 450) close() })
     reactClose = close
@@ -916,17 +918,44 @@
     var t = slot.querySelector('span')
     if (t) t.textContent = quoted ? '回复 ' + quoted.name + '：' + quoted.text : ''
   }
+  // 真后端删不了服务端的消息，但可以在这台设备上藏起来
+  var hidden = {}, hiddenLoaded = false
+  function hiddenKey() { return 'live:' + (L && L.ov && L.ov.peer ? (L.activePeer || L.ov.peer.id) : '') }
+  function hiddenLoad() {
+    if (hiddenLoaded) return Promise.resolve()
+    hiddenLoaded = true
+    return kvGet('kv', 'hidden').then(function (v) { if (v && typeof v === 'object') hidden = v }, function () {}).then(function () {})
+  }
+  function hiddenSave() { return kvPut('kv', 'hidden', hidden).catch(function () {}) }
+  function hiddenHas(id) { var k = hidden[hiddenKey()]; return !!(k && k[id]) }
+  function hideOne(id) {
+    var k = hiddenKey()
+    if (!hidden[k]) hidden[k] = {}
+    hidden[k][id] = 1
+    if (/^[sp]\d/.test(id)) hidden[k][id + 't'] = 1
+    hiddenSave()
+  }
   function recall(m) {
     if (Date.now() - m.t > 12e4) { toast('超过两分钟，撤不回了'); return }
+    clearQuote()
+    if (chatId === 'live') {
+      hideOne(m.id)
+      if (L) liveBuild(false)
+      toast('已在这台设备上撤回；对方那边要服务端支持')
+      return
+    }
     m.type = 'sys'
     m.text = '你撤回了一封信'
     delete m.card
     m.reacts = null
-    clearQuote()
     save(); renderMsgs(false); renderFriends()
-    if (chatId === 'live') toast('已在这台设备上撤回；对方那边要服务端支持')
   }
   function removeLocal(m) {
+    if (chatId === 'live') {
+      hideOne(m.id)
+      if (L) liveBuild(false)
+      return
+    }
     var list = state.msgs[chatId] || []
     var i = list.indexOf(m)
     if (i >= 0) list.splice(i, 1)
@@ -1664,6 +1693,7 @@
   }
   async function liveOpenChat() {
     var epoch = L.epoch
+    await hiddenLoad()
     if (!L.loaded) {
       var box = chatDlg.querySelector('.pcf-msgs')
       box.replaceChildren(h('div', { class: 'pcf-spin pcf-loading' }))
@@ -1741,6 +1771,7 @@
       out.push(Object.assign({ id: 'p' + p.cid, type: 'card', card: { key: 'lp:' + p.cid, title: c.title || '', note: c.note || '', place: c.place || '', date: c.date || '', ratio: p.ratio || 4 / 3, color: '#c9bbae', back: p.hasBack, photo: p.kind === 'photo' } }, base))
       if (p.text) out.push(Object.assign({ id: 'p' + p.cid + 't', type: 'text', text: p.text }, base))
     })
+    if (out.some(function (m) { return hiddenHas(m.id) })) out = out.filter(function (m) { return !hiddenHas(m.id) })
     state.msgs.live = out
     if (chatId === 'live') renderMsgs(animate)
   }

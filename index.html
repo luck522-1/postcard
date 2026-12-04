@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -14,21 +14,21 @@
   <script type="module" crossorigin src="./assets/index-duplex-cda71e57.js?v=20261204-mobile-stable"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-BZOwHzFu.css">
   <link rel="stylesheet" href="./assets/polaroid.css?v=20261204-mobile-stable">
-  <link rel="stylesheet" href="./assets/friends.css?v=20261204-letter8">
+  <link rel="stylesheet" href="./assets/friends.css?v=20261204-letter9">
   <link rel="preload" href="./assets/hand-a.woff2" as="font" type="font/woff2" crossorigin>
   <script src="./assets/polaroid.js?v=20261204-native-keyboard" defer></script>
   <script src="./assets/chat-config.js"></script>
   <script type="module" src="./assets/chat-live.js?v=20261204-friends"></script>
-  <script src="./assets/friends.js?v=20261204-letter8" defer></script>
-  <title>我的明信片</title>
+  <script src="./assets/friends.js?v=20261204-letter9" defer></script>
+  <title>鎴戠殑鏄庝俊鐗?/title>
 </head>
 <body><div id="app"></div>
 <script>
-  // 有新版本就自己换成新的一版；正在写字或开着弹层时，等空闲再换
+  // 鏈夋柊鐗堟湰灏辫嚜宸辨崲鎴愭柊鐨勪竴鐗堬紱姝ｅ湪鍐欏瓧鎴栧紑鐫€寮瑰眰鏃讹紝绛夌┖闂插啀鎹?
   (function () {
     if (!('serviceWorker' in navigator)) return
     var key = 'postcards:auto-reload'
-    var had = !!navigator.serviceWorker.controller   // 首次安装不算换版，不刷新
+    var had = !!navigator.serviceWorker.controller   // 棣栨瀹夎涓嶇畻鎹㈢増锛屼笉鍒锋柊
     function busy() {
       var el = document.activeElement
       return !!document.querySelector('dialog[open]') || !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
