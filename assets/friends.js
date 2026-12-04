@@ -1843,6 +1843,7 @@
       p.running = false
       if (p.done) return
       p.status = 'failed'
+      p.error = String((e && (e.message || e.code)) || '')
       liveBuild(false)
       if (errCode(e) === 'CHAT_RETRY_MISMATCH') {
         // 同一个 clientId 的内容和服务器上的对不上，不能再重试了
@@ -1852,7 +1853,27 @@
       if (errCode(e) === 'AUTH_SESSION_MISSING') liveSignedOut()
     }
   }
-  function liveRetry(cid) { var p = L && L.pending.find(function (x) { return x.cid === cid }); if (p) liveRun(p) }
+  // 重试：如果上次是上传阶段出的问题（图片已存在/没传完），换一个新的 clientId 重新寄，绕开冲突的路径
+  async function liveRetry(cid) {
+    var p = L && L.pending.find(function (x) { return x.cid === cid })
+    if (!p) return
+    var stale = /already exists|already_exists|ObjectExists|CHAT_UPLOAD_INCOMPLETE|CHAT_INVALID_MEDIA/i.test(p.error || '')
+    if (stale && p.kind !== 'text') {
+      var fresh = L.newId()
+      try {
+        var front = await kvGet('media', 'lp:' + p.cid + ':f')
+        if (front) await kvPut('media', 'lp:' + fresh + ':f', front)
+        if (p.hasBack) {
+          var back = await kvGet('media', 'lp:' + p.cid + ':b')
+          if (back) await kvPut('media', 'lp:' + fresh + ':b', back)
+        }
+      } catch (e) {}
+      p.cid = fresh
+      p.error = ''
+      await liveSavePending()
+    }
+    liveRun(p)
+  }
   function liveQueue(p) {
     if (!L.signedIn || !L.ov) return null
     p.cid = L.newId(); p.t = Date.now(); p.status = 'sending'; p.epoch = L.epoch

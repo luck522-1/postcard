@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -18,17 +18,17 @@
   <link rel="preload" href="./assets/hand-a.woff2" as="font" type="font/woff2" crossorigin>
   <script src="./assets/polaroid.js?v=20261204-native-keyboard" defer></script>
   <script src="./assets/chat-config.js"></script>
-  <script type="module" src="./assets/chat-live.js?v=20261204-friends"></script>
-  <script src="./assets/friends.js?v=20261204-letter9" defer></script>
-  <title>鎴戠殑鏄庝俊鐗?/title>
+  <script type="module" src="./assets/chat-live.js?v=20261204-letter10"></script>
+  <script src="./assets/friends.js?v=20261204-letter10" defer></script>
+  <title>閹存垹娈戦弰搴濅繆閻?/title>
 </head>
 <body><div id="app"></div>
 <script>
-  // 鏈夋柊鐗堟湰灏辫嚜宸辨崲鎴愭柊鐨勪竴鐗堬紱姝ｅ湪鍐欏瓧鎴栧紑鐫€寮瑰眰鏃讹紝绛夌┖闂插啀鎹?
+  // 閺堝鏌婇悧鍫熸拱鐏忚精鍤滃杈ㄥ床閹存劖鏌婇惃鍕閻楀牞绱卞锝呮躬閸愭瑥鐡ч幋鏍х磻閻偓瀵懓鐪伴弮璁圭礉缁涘鈹栭梻鎻掑晙閹?
   (function () {
     if (!('serviceWorker' in navigator)) return
     var key = 'postcards:auto-reload'
-    var had = !!navigator.serviceWorker.controller   // 棣栨瀹夎涓嶇畻鎹㈢増锛屼笉鍒锋柊
+    var had = !!navigator.serviceWorker.controller   // 妫ｆ牗顐肩€瑰顥婃稉宥囩暬閹广垻澧楅敍灞肩瑝閸掗攱鏌?
     function busy() {
       var el = document.activeElement
       return !!document.querySelector('dialog[open]') || !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))

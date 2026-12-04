@@ -61,7 +61,19 @@ export function createChatApi(app) {
   }
 
   async function upload(path, image) {
-    resultData(await storage.upload(path, image, { contentType: 'image/jpeg', upsert: false }));
+    try {
+      resultData(await storage.upload(path, image, { contentType: 'image/jpeg', upsert: false }));
+    } catch (error) {
+      // 同一封信（同一个 clientId）上次已经把这张图传上去了，重试时对象已存在：
+      // 路径由 clientId 派生，已存在就说明是我们自己上次传的，直接当作上传成功继续寄
+      if (!alreadyExists(error)) throw error;
+    }
+  }
+
+  function alreadyExists(error) {
+    const parts = [error?.message, error?.code, error?.error_description, error?.status];
+    try { parts.push(JSON.stringify(error)); } catch (e) {}
+    return /already exists|already_exists|OverwriteMode|ObjectExists|409/i.test(parts.filter(Boolean).join(' '));
   }
 
   async function sendMedia({ clientId, kind, front, back, text, card, onPhase }) {
