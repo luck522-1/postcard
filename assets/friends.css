@@ -379,3 +379,22 @@ dialog.pcf-sheet[open] {
     transition: none !important;
   }
 }
+
+/*
+ * Some Android compositors briefly reuse pixels from the page below a modal
+ * when the keyboard resizes the viewport. Skip painting the underlying pages
+ * for the entire lifetime of the conversation, including keyboard dismissal.
+ */
+html:has(dialog.pcf-chat[open]) #app {
+  visibility: hidden;
+  opacity: 0;
+}
+html:has(dialog.pcf-chat[open]) dialog.pcf-friends[open] {
+  visibility: hidden;
+}
+dialog.pcf-chat[open]::backdrop {
+  background: var(--bg);
+}
+.pcf-chat .pcf-msgs {
+  background-color: var(--bg);
+}
