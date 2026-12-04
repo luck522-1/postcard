@@ -19,7 +19,10 @@ const SEED = {
 };
 
 function load() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || structuredClone(SEED); } catch { return structuredClone(SEED); }
+  let s;
+  try { s = JSON.parse(localStorage.getItem(KEY)) || structuredClone(SEED); } catch { s = structuredClone(SEED); }
+  s.connections ||= s.connection ? [s.connection] : [];
+  return s;
 }
 function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
 function fail(code) { return { data: null, error: { message: code, code } }; }
@@ -52,17 +55,17 @@ async function blobOp(mode, fn) {
 
 function me() { return sessionStorage.getItem(SESSION); }
 
-function overview(s, uid) {
+function oneOverview(s, uid, target) {
   const account = s.members.find((m) => m.id === uid);
-  const pair = s.connection && [s.connection.requester, s.connection.recipient].includes(uid) ? s.connection : null;
+  const pair = s.connections.find((c) => [c.requester,c.recipient].includes(uid) && (!target || [c.requester,c.recipient].includes(target))) || null;
   const otherId = pair ? (pair.requester === uid ? pair.recipient : pair.requester) : null;
   const other = s.members.find((m) => m.id === otherId);
   let connection = 'none', readThrough = 0, peerReadThrough = 0, unreadCount = 0;
   if (other) {
     if (pair.acceptedAt) {
       connection = 'connected';
-      readThrough = s.read[uid] || 0;
-      peerReadThrough = s.read[other.id] || 0;
+      readThrough = s.read[uid + ':' + other.id] || 0;
+      peerReadThrough = s.read[other.id + ':' + uid] || 0;
       unreadCount = s.messages.filter((m) => m.recipientId === uid && m.senderId === other.id && m.id > readThrough).length;
     } else connection = pair.requester === uid ? 'outgoing' : 'incoming';
   }
@@ -72,10 +75,17 @@ function overview(s, uid) {
     connection, readThrough: String(readThrough), peerReadThrough: String(peerReadThrough), unreadCount,
   };
 }
+function overview(s, uid) {
+  const result = oneOverview(s,uid,s._peer);
+  result.socialVersion = 3;
+  result.conversations = s.connections.filter(c => [c.requester,c.recipient].includes(uid))
+    .map(c => oneOverview(s,uid,c.requester === uid ? c.recipient : c.requester))
+    .map(({me,...summary}) => summary);
+  return result;
+}
 function peerOf(s, uid) {
-  const c = s.connection;
-  if (!c || !c.acceptedAt || ![c.requester, c.recipient].includes(uid)) return null;
-  return c.requester === uid ? c.recipient : c.requester;
+  const ov = oneOverview(s,uid,s._peer);
+  return ov.connection === 'connected' ? ov.peer.id : null;
 }
 function json(m, s) {
   const d = m.kind === 'text' ? null : s.drafts[m.senderId + ':' + m.clientId];
@@ -87,10 +97,11 @@ function json(m, s) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const RPC = {
+  join(s, uid, {p_name}) { s.members.find(m => m.id === uid).name = p_name.trim(); return overview(s,uid); },
   overview(s, uid) { return overview(s, uid); },
   profile_avatars(s, uid) {
     return Object.fromEntries(s.members
-      .filter((m) => m.avatarJpeg && (m.id === uid || m.id === peerOf(s, uid)))
+      .filter((m) => m.avatarJpeg && (m.id === uid || s.connections.some(c => c.acceptedAt && [c.requester,c.recipient].includes(uid) && [c.requester,c.recipient].includes(m.id))))
       .map((m) => [m.id, { version: m.avatarVersion, jpeg: m.avatarJpeg }]));
   },
   update_profile(s, uid, { p_name, p_change_avatar, p_avatar_jpeg }) {
@@ -113,14 +124,14 @@ const RPC = {
     const peer = s.members.find((m) => m.code === code);
     if (peer && peer.id === uid) throw 'CHAT_OWN_CODE';
     if (!peer) throw 'CHAT_CODE_UNKNOWN';
-    if (!s.connection) s.connection = { requester: uid, recipient: peer.id, acceptedAt: null };
+    if (!s.connections.some(c => [c.requester,c.recipient].includes(uid) && [c.requester,c.recipient].includes(peer.id))) s.connections.push({requester:uid,recipient:peer.id,acceptedAt:null});
     return overview(s, uid);
   },
   respond(s, uid, { p_accept }) {
-    const c = s.connection;
+    const c = s.connections.find(c => c.recipient === uid && (!s._peer || c.requester === s._peer));
     if (p_accept == null || !c || c.recipient !== uid) throw 'CHAT_REQUEST_NOT_INCOMING';
     if (c.acceptedAt) { if (p_accept) return overview(s, uid); throw 'CHAT_REQUEST_ALREADY_ACCEPTED'; }
-    if (p_accept) c.acceptedAt = new Date().toISOString(); else s.connection = null;
+    if (p_accept) c.acceptedAt = new Date().toISOString(); else s.connections = s.connections.filter(x => x !== c);
     return overview(s, uid);
   },
   prepare(s, uid, { p_client_id, p_kind, p_has_back }) {
@@ -131,8 +142,8 @@ const RPC = {
     if (!d) {
       if (s.messages.some((m) => m.senderId === uid && m.clientId === p_client_id)) throw 'CHAT_RETRY_MISMATCH';
       const dir = uuid();
-      d = s.drafts[k] = { kind: p_kind, hasBack: !!p_has_back, front: dir + '/front.jpg', back: p_has_back ? dir + '/back.jpg' : null, uploaded: {} };
-    } else if (d.kind !== p_kind || d.hasBack !== !!p_has_back) throw 'CHAT_RETRY_MISMATCH';
+      d = s.drafts[k] = { peer: peerOf(s, uid), kind: p_kind, hasBack: !!p_has_back, front: dir + '/front.jpg', back: p_has_back ? dir + '/back.jpg' : null, uploaded: {} };
+    } else if (d.peer !== peerOf(s, uid) || d.kind !== p_kind || d.hasBack !== !!p_has_back) throw 'CHAT_RETRY_MISMATCH';
     return { front: d.front, back: d.back, frontUploaded: !!d.uploaded[d.front], backUploaded: !!(d.back && d.uploaded[d.back]) };
   },
   send(s, uid, { p_client_id, p_kind, p_body, p_card }) {
@@ -148,12 +159,12 @@ const RPC = {
     } else if (p_card) throw 'CHAT_INVALID_MESSAGE';
     const old = s.messages.find((m) => m.senderId === uid && m.clientId === p_client_id);
     if (old) {
-      if (old.kind !== p_kind || old.text !== body || !same(old.card, card)) throw 'CHAT_RETRY_MISMATCH';
+      if (old.recipientId !== peer || old.kind !== p_kind || old.text !== body || !same(old.card, card)) throw 'CHAT_RETRY_MISMATCH';
       return json(old, s);
     }
     const d = s.drafts[uid + ':' + p_client_id];
     if (p_kind === 'text') { if (d) throw 'CHAT_RETRY_MISMATCH'; }
-    else if (!d || d.kind !== p_kind || !d.uploaded[d.front] || (d.hasBack && !d.uploaded[d.back])) throw 'CHAT_UPLOAD_INCOMPLETE';
+    else if (!d || d.peer !== peer || d.kind !== p_kind || !d.uploaded[d.front] || (d.hasBack && !d.uploaded[d.back])) throw 'CHAT_UPLOAD_INCOMPLETE';
     const m = { id: ++s.seq, clientId: p_client_id, senderId: uid, recipientId: peer, createdAt: new Date().toISOString(), kind: p_kind, text: body, card };
     s.messages.push(m);
     return json(m, s);
@@ -162,7 +173,7 @@ const RPC = {
     const peer = peerOf(s, uid);
     if (!peer) throw 'CHAT_FRIEND_REQUIRED';
     const size = Math.max(1, Math.min(100, p_limit || 30));
-    let list = s.messages.filter((m) => [m.senderId, m.recipientId].includes(uid));
+    let list = s.messages.filter((m) => [m.senderId, m.recipientId].includes(uid) && [m.senderId, m.recipientId].includes(peer));
     let more = false;
     if (p_after != null) { list = list.filter((m) => m.id > +p_after); more = list.length > size; list = list.slice(0, size); }
     else { if (p_before != null) list = list.filter((m) => m.id < +p_before); more = list.length > size; list = list.slice(-size); }
@@ -170,8 +181,8 @@ const RPC = {
   },
   mark_read(s, uid, { p_id }) {
     const m = s.messages.find((x) => x.id === +p_id);
-    if (!m || m.recipientId !== uid) throw 'CHAT_INVALID_READ_CURSOR';
-    s.read[uid] = Math.max(s.read[uid] || 0, m.id);
+    if (!m || m.recipientId !== uid || m.senderId !== peerOf(s, uid)) throw 'CHAT_INVALID_READ_CURSOR';
+    s.read[uid + ':' + m.senderId] = Math.max(s.read[uid + ':' + m.senderId] || 0, m.id);
     return overview(s, uid);
   },
 };
@@ -182,9 +193,20 @@ export function createMockApp() {
     auth: (() => {
       return {
         async getSession() { await delay(); return ok({ session: me() ? { user: { id: me() } } : null }); },
-        async signInWithPassword({ username, password }) {
+        async signUp({ email, password }) {
+          const s = load();
+          if (s.members.some(m => m.username === email)) return fail('AUTH_USER_EXISTS');
+          const id = uuid();
+          s.members.push({id,username:email,password,name:email.split('@')[0],code:uuid().replace(/-/g,'').slice(0,6).toUpperCase()});
+          save(s);
+          return ok({verifyOtp:async ({token}) => {
+            if(token !== '123456') return fail('AUTH_INVALID_OTP');
+            sessionStorage.setItem(SESSION,id); return ok({user:{id}});
+          }});
+        },
+        async signInWithPassword({ username, email, password }) {
           await delay();
-          const m = load().members.find((x) => x.username === username && x.password === password);
+          const m = load().members.find((x) => x.username === (email || username) && x.password === password);
           if (!m) return fail('AUTH_INVALID_CREDENTIALS');
           sessionStorage.setItem(SESSION, m.id);
           return ok({ user: { id: m.id } });
@@ -199,10 +221,11 @@ export function createMockApp() {
           if (flag('network')) return fail('NETWORK_ERROR');
           const uid = me();
           if (!uid) return fail('AUTH_SESSION_MISSING');
-          const fn = RPC[name.replace(/^postcard_chat_/, '')];
+          const fn = RPC[name.replace(/^postcard_chat_(social_)?/, '')];
           const s = load();
           if (!s.members.some((m) => m.id === uid)) return fail('CHAT_ACCESS_DENIED');
-          try { const data = fn(s, uid, params || {}); save(s); return ok(data); } catch (e) { return fail(typeof e === 'string' ? e : 'CHAT_ERROR'); }
+          s._peer = params?.p_peer;
+          try { const data = fn(s, uid, params || {}); delete s._peer; save(s); return ok(data); } catch (e) { return fail(typeof e === 'string' ? e : 'CHAT_ERROR'); }
         },
       };
     },

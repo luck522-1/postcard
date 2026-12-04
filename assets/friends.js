@@ -290,7 +290,7 @@
     if (m.type === 'sys') return m.text
     return who + m.text
   }
-  function totalUnread() { if (L) return L.ov ? (L.ov.unreadCount || 0) + (L.ov.connection === 'incoming' ? 1 : 0) : 0; return state ? state.friends.reduce(function (n, f) { return n + (f.unread || 0) }, 0) : 0 }
+  function totalUnread() { if (L?.ov?.conversations) return L.ov.conversations.reduce(function (n, c) { return n + (c.unreadCount || 0) + (c.connection === 'incoming' ? 1 : 0) }, 0); if (L) return L.ov ? (L.ov.unreadCount || 0) + (L.ov.connection === 'incoming' ? 1 : 0) : 0; return state ? state.friends.reduce(function (n, f) { return n + (f.unread || 0) }, 0) : 0 }
 
   // ---------- 图片地址缓存 ----------
   var urls = new Map()
@@ -992,6 +992,19 @@
     await load()
     if (L) {
       if (!L.ov) { toast('先登录聊天账号', '去登录', function () { openFriends() }); return }
+      if (L.ov.conversations) {
+        var friends = L.ov.conversations.filter(function (c) { return c.connection === 'connected' })
+        if (!friends.length) { toast('还没有好友，先加一位', '去加好友', function () { openFriends() }); return }
+        var choices = h('div', { class: 'pcf-box' })
+        var choose = sheet('寄给谁', choices)
+        friends.forEach(function (c) {
+          choices.append(h('button', { type: 'button', class: 'pcf-row pcf-recipient', onclick: async function () {
+            await choose.closeSheet()
+            await liveSelectPeer(c.peer.id, collectionSource(cardId, ''))
+          } }, avatar(livePeer(c.peer), 44), h('b', { text: c.peer.name })))
+        })
+        return
+      }
       if (L.ov.connection !== 'connected') { toast('还没有好友，先加一位', '去加好友', function () { openFriends() }); return }
       openCompose(collectionSource(cardId, ''))
       return
@@ -1158,6 +1171,7 @@
     CHAT_INVALID_PROFILE_NAME: '昵称需要 1–40 个字符',
     CHAT_INVALID_AVATAR: '这张头像没能保存，请换一张试试',
     CHAT_FRIEND_REQUIRED: '你们还不是好友',
+    CHAT_VERIFY_EMAIL: '请完成邮箱验证后再登录。',
     CHAT_OWN_CODE: '这是你自己的好友码哦',
     CHAT_CODE_UNKNOWN: '没有找到这个好友码',
     CHAT_REQUEST_NOT_INCOMING: '这条好友申请已经不在了',
@@ -1239,7 +1253,7 @@
 
   async function syncProfileAvatars(overview) {
     if (!Object.prototype.hasOwnProperty.call(overview.me, 'profileVersion')) return
-    var members = [overview.me, overview.peer].filter(Boolean)
+    var members = [overview.me, overview.peer].concat((overview.conversations || []).filter(function (c) { return c.connection === 'connected' }).map(function (c) { return c.peer })).filter(Boolean)
     var missing = members.some(function (member) { return member.profileVersion && !avatarData(member) })
     if (!missing) return
     var epoch = L.epoch
@@ -1281,11 +1295,90 @@
     chatDlg.querySelectorAll('.pcf-msg.me > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, me, 28) })
   }
 
-  function livePeer() {
-    if (!L || !L.ov || !L.ov.peer) return null
-    var p = L.ov.peer, n = 0
+  function livePeer(member) {
+    if (!L || !L.ov || (!member && !L.ov.peer)) return null
+    var p = member || L.ov.peer, n = 0
     for (var i = 0; i < p.id.length; i++) n = (n * 31 + p.id.charCodeAt(i)) >>> 0
     return { id: 'live', name: p.name || '好友', avatar: avatarData(p), hue: n % 360, online: false, status: '' }
+  }
+
+  async function liveSelectPeer(id, compose) {
+    if (!L.ov?.conversations) return openChat('live')
+    if (L.pending.some(function (p) { return p.running || p.status === 'sending' })) { toast('消息正在寄出，请稍后切换好友'); return }
+    if (L.selecting) return
+    L.selecting = true
+    try {
+      await liveSavePending()
+      L.epoch++
+      L.api.selectPeer(id)
+      L.activePeer = id
+      L.server = []; L.pending = []; L.loaded = false; L.more = false
+      L.firstId = null; L.syncAfter = '0'; L.fetchingNew = false
+      L.loadingOld = L.polling = marking = false
+      state.msgs.live = []
+      await liveOverview()
+      await liveLoadPending()
+      if (L.ov.connection === 'connected') {
+        if (compose) await openCompose(compose)
+        else await openChat('live')
+      }
+    } catch (e) { toast(errText(e)) }
+    finally { L.selecting = false; livePoll() }
+  }
+
+  function liveAddFriend() {
+    var input = h('input', { class: 'pcf-input', placeholder: '例如 ABC-234', autocomplete: 'off', autocapitalize: 'characters', maxlength: '7', 'aria-label': '朋友的好友码' })
+    var err = h('p', { class: 'pcf-err', role: 'status' })
+    var send = h('button', { type: 'submit', class: 'pcf-primary', text: '发送好友申请', disabled: true })
+    var form = h('form', { class: 'pcf-box' }, h('label', { class: 'pcf-label' }, '朋友的好友码', input), err, send)
+    var d = sheet('添加好友', form)
+    var busy = false
+    input.addEventListener('input', function () { err.textContent = ''; send.disabled = busy || input.value.replace(/[^0-9a-z]/gi, '').length !== 6 })
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault()
+      if (busy || send.disabled) return
+      busy = true; send.disabled = true; input.disabled = true
+      try {
+        L.ov = await L.api.requestFriend(input.value.replace(/[^0-9a-z]/gi, '').toUpperCase())
+        await d.closeSheet(); renderFriends(); updateBadge(); livePoll(true)
+        toast('好友申请已处理，请查看好友列表')
+      } catch (error) { err.textContent = errText(error) }
+      finally { busy = false; input.disabled = false; send.disabled = false }
+    })
+  }
+
+  function socialFriendRows(ov) {
+    var rows = ov.conversations || []
+    var friends = rows.filter(function (c) { return c.connection === 'connected' })
+    var requests = rows.filter(function (c) { return c.connection !== 'connected' })
+    var kids = [h('button', { type: 'button', class: 'pcf-primary pcf-add-friend', text: '添加好友', onclick: liveAddFriend })]
+    requests.forEach(function (c) {
+      var peer = livePeer(c.peer), buttons
+      if (c.connection === 'incoming') {
+        var yes = h('button', { type: 'button', class: 'pcf-primary', text: '接受' })
+        var no = h('button', { type: 'button', class: 'pcf-ghost', text: '拒绝' })
+        var respond = async function (accept) {
+          yes.disabled = no.disabled = true
+          try { L.ov = await L.api.respondToFriendRequest(accept, c.peer.id); await syncProfileAvatars(L.ov); renderFriends(); updateBadge() }
+          catch (e) { toast(errText(e)); yes.disabled = no.disabled = false }
+        }
+        yes.onclick = function () { respond(true) }; no.onclick = function () { respond(false) }
+        buttons = h('div', { class: 'pcf-request-btns' }, no, yes)
+      }
+      kids.push(h('div', { class: 'pcf-box' },
+        h('div', { class: 'pcf-request' }, avatar(peer, 44), h('div', null, h('b', { text: peer.name }), h('small', { text: c.connection === 'incoming' ? '想加你为好友' : '已发送申请，等待对方确认' }))), buttons))
+    })
+    kids.push(h('p', { class: 'pcf-section', text: '好友 · ' + friends.length }),
+      h('ul', { class: 'pcf-list' }, friends.map(function (c) {
+        var peer = livePeer(c.peer)
+        return h('li', { class: 'pcf-row', role: 'button', tabindex: '0', 'data-peer': c.peer.id,
+          onclick: function () { liveSelectPeer(c.peer.id) },
+          onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); liveSelectPeer(c.peer.id) } } },
+          avatar(peer, 52), h('div', { class: 'pcf-row-main' }, h('b', { text: peer.name }),
+            h('div', { class: 'pcf-row-sub' }, h('span', { text: c.unreadCount ? c.unreadCount + ' 条未读消息' : '点开聊天' }),
+              c.unreadCount ? h('i', { class: 'pcf-count', text: c.unreadCount }) : null)))
+      })))
+    return kids
   }
 
   // 轮询：页面可见时，聊天页每 5 秒取新消息，好友页每 5 秒、其他时候每 30 秒看一下概况
@@ -1442,16 +1535,20 @@
   }
 
   // 发送：先放进聊天（发送中），图片和内容存在本机，失败后用同一个 clientId、同样的内容重试，服务器不会重复收
-  function pendKey() { return 'livePending:' + (L.ov ? L.ov.me.id : '') }
+  function pendKey() { return 'livePending:' + (L.ov ? L.ov.me.id : '') + (L.ov?.peer ? ':' + L.ov.peer.id : '') }
   function liveSavePending() {
     var list = L.pending.map(function (p) { return { cid: p.cid, kind: p.kind, text: p.text, card: p.card, ratio: p.ratio, hasBack: p.hasBack, t: p.t } })
     return kvPut('kv', pendKey(), list).catch(function () {})
   }
   async function liveLoadPending() {
     var list = null, epoch = L.epoch
-    try { list = await kvGet('kv', pendKey()) } catch (e) {}
+    try {
+      list = await kvGet('kv', pendKey())
+      if (!list && !L.activePeer) list = await kvGet('kv', 'livePending:' + (L.ov ? L.ov.me.id : ''))
+    } catch (e) {}
     if (L.epoch !== epoch) return
     L.pending = (list || []).map(function (p) { p.status = 'failed'; p.epoch = epoch; return p })
+    if (!L.activePeer && L.ov?.peer && list) { await liveSavePending(); await kvPut('kv', 'livePending:' + L.ov.me.id, []).catch(function () {}) }
   }
   function liveDropPending(p, m) {
     L.pending = L.pending.filter(function (x) { return x !== p })
@@ -1625,7 +1722,7 @@
   // ---------- 真实模式的好友页 ----------
   function typingIn(d) { var a = document.activeElement; return a && a.tagName === 'INPUT' && d.contains(a) && !!a.value }
   function liveSignedOut() {
-    L.epoch++; avatars = Object.create(null); L.signedIn = false; L.ov = null; L.server = []; L.pending = []; L.loaded = false; L.more = false; L.syncAfter = '0'; L.firstId = null; L.paths = {}; L.ratio = {}
+    L.api.selectPeer(null); L.activePeer = null; L.epoch++; avatars = Object.create(null); L.signedIn = false; L.ov = null; L.server = []; L.pending = []; L.loaded = false; L.more = false; L.syncAfter = '0'; L.firstId = null; L.paths = {}; L.ratio = {}
     L.fetchingNew = L.polling = L.loadingOld = marking = false
     clearTimeout(L.timer)
     urls.forEach(function (p, k) { if (k.slice(0, 6) === 'cloud:' || k.slice(0, 3) === 'lp:') { p.then(function (u) { if (u) URL.revokeObjectURL(u) }); urls.delete(k) } })
@@ -1671,7 +1768,9 @@
           h('div', { class: 'pcf-account-code-details' }, h('small', { text: '我的好友码' }), code),
           copy)))
       var peer = livePeer()
-      if (ov.connection === 'connected') {
+      if (ov.conversations) {
+        kids.push.apply(kids, socialFriendRows(ov))
+      } else if (ov.connection === 'connected') {
         var lm = state.msgs.live[state.msgs.live.length - 1]
         var last = L.server[L.server.length - 1]
         var sub = lm ? preview(lm) : last ? (last.kind === 'text' ? last.text : last.kind === 'photo' ? '[照片]' : '[明信片] ' + ((last.card && last.card.title) || '无题')) : '还没有聊过，寄一张明信片打个招呼吧'
@@ -1820,20 +1919,56 @@
     })
   }
 
+  function liveRegister() {
+    var email = h('input', { class: 'pcf-input', type: 'email', required: true, autocomplete: 'email', 'aria-label': '注册邮箱', placeholder: '邮箱' })
+    var name = h('input', { class: 'pcf-input', required: true, maxlength: '40', autocomplete: 'nickname', 'aria-label': '注册昵称', placeholder: '聊天昵称' })
+    var pass = h('input', { class: 'pcf-input', type: 'password', required: true, minlength: '8', autocomplete: 'new-password', 'aria-label': '注册密码', placeholder: '密码，至少 8 位' })
+    var code = h('input', { class: 'pcf-input', autocomplete: 'one-time-code', inputmode: 'numeric', 'aria-label': '邮箱验证码', placeholder: '邮箱收到的验证码', hidden: true })
+    var err = h('p', { class: 'pcf-err', role: 'status' })
+    var btn = h('button', { type: 'submit', class: 'pcf-primary', text: '发送注册验证码' })
+    var form = h('form', { class: 'pcf-box pcf-register' }, email, name, pass, code, err, btn)
+    var d = sheet('注册聊天账号', form), verify = null, busy = false
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault()
+      if (busy) return
+      busy = true; btn.disabled = true; err.textContent = ''
+      try {
+        if (!verify) {
+          var result = await L.api.signUp({ email: email.value, password: pass.value })
+          if (result.verify) {
+            verify = result.verify; email.disabled = name.disabled = pass.disabled = true
+            code.hidden = false; code.required = true; btn.textContent = '验证并完成注册'
+            return
+          }
+        } else await verify(code.value)
+        L.ov = await L.api.join(name.value.trim())
+        L.signedIn = true; L.bootError = ''; L.api.selectPeer(null); L.activePeer = null
+        await liveLoadPending(); pass.value = ''; await d.closeSheet()
+        var login = friendsDlg.querySelector('.pcf-login'); if (login) login.remove()
+        renderFriends(); updateBadge(); livePoll()
+      } catch (error) { err.textContent = errText(error) }
+      finally { busy = false; btn.disabled = false }
+    })
+  }
+
   function liveLogin() {
-    var user = h('input', { class: 'pcf-input', placeholder: '用户名', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': '用户名' })
+    var user = h('input', { class: 'pcf-input', placeholder: '用户名或邮箱', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': '用户名' })
     var pass = h('input', { class: 'pcf-input', type: 'password', placeholder: '密码', autocomplete: 'current-password', 'aria-label': '密码', enterkeyhint: 'go' })
     var err = h('p', { class: 'pcf-err', text: L.bootError || '' })
     var btn = h('button', { type: 'submit', class: 'pcf-primary', text: '登录' })
     var form = h('form', { class: 'pcf-box pcf-login' },
-      h('b', { text: '登录聊天账号' }), h('small', { text: '账号由管理员开通，只有名单里的两个人能互相聊天。' }),
-      user, pass, err, btn)
+      h('b', { text: '登录聊天账号' }), h('small', { text: '使用用户名或邮箱登录，与好友互寄明信片。' }),
+      user, pass, err, btn, h('button', { type: 'button', class: 'pcf-link', text: '注册新账号', onclick: liveRegister }))
     form.addEventListener('submit', async function (e) {
       e.preventDefault()
       if (!user.value.trim() || !pass.value) { err.textContent = '请填写用户名和密码'; return }
       btn.disabled = true; btn.textContent = '正在登录…'; err.textContent = ''
       try {
-        L.ov = await L.api.signIn({ username: user.value, password: pass.value })
+        try { L.ov = await L.api.signIn({ username: user.value, password: pass.value }) }
+        catch (loginError) {
+          if (errCode(loginError) !== 'CHAT_ACCESS_DENIED') throw loginError
+          L.ov = await L.api.join(user.value.trim().split('@')[0].slice(0, 40))
+        }
         await syncProfileAvatars(L.ov)
         L.signedIn = true; L.bootError = ''
         await liveLoadPending()
