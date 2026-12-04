@@ -211,8 +211,8 @@
     }
   }, true)
 
-  // Keep the layout viewport stable. Browsers can either resize the visible area,
-  // report a keyboard rectangle, or resize the whole window.
+  // Use native layout resizing where available. Keep a single fallback for
+  // browsers which only resize the visual viewport or overlay the keyboard.
   var keyboard = navigator.virtualKeyboard
   var viewport = window.visualViewport
   var editable = 'textarea, input:not([type]), input:is([type=text],[type=search],[type=email],[type=number],[type=url],[type=tel],[type=password]), [contenteditable]:not([contenteditable=false])'
@@ -221,6 +221,9 @@
   var textEntry = false
   var keyboardFrame = 0
   var clearKeyboardTimer = 0
+  var restingLayoutHeight = 0
+  var layoutWidth = 0
+  var nativeKeyboard = false
 
   function requestKeyboardFit() {
     if (!keyboardFrame) keyboardFrame = requestAnimationFrame(fitKeyboard)
@@ -243,6 +246,26 @@
     var editing = !!document.activeElement?.matches(editable)
     var height = root.clientHeight
     if (height <= 0) return
+
+    var width = root.clientWidth
+    if (width !== layoutWidth || !restingLayoutHeight) {
+      restingLayoutHeight = height
+      layoutWidth = width
+      nativeKeyboard = false
+    }
+    if (nativeKeyboard && height >= restingLayoutHeight - 2) nativeKeyboard = false
+    if (editing && restingLayoutHeight - height >= 48) nativeKeyboard = true
+    if (!editing && !nativeKeyboard && !keyboardInset && !keyboardTop) restingLayoutHeight = height
+
+    root.classList.toggle('pc-native-keyboard', nativeKeyboard)
+    if (nativeKeyboard) {
+      // The fixed dialog already follows the layout viewport. Do not also
+      // compensate for a visual-viewport event arriving a frame late.
+      clearTimeout(clearKeyboardTimer)
+      clearKeyboardTimer = 0
+      applyKeyboardFit(0, 0, true)
+      return
+    }
     var minVisible = Math.min(150, height * .45)
     var available = height - minVisible
     var hasPrevious = keyboardInset > 0 || keyboardTop > 0
