@@ -354,11 +354,18 @@ dialog.pcf-viewer.pcf-in{opacity:1}
 .pcf-swap svg{width:18px;height:18px}
 .pcf-area{height:auto;min-height:72px;padding:11px 14px;line-height:1.5;resize:none}
 
+/* Keep the open chat opaque at full size. Only its content follows the keyboard. */
 dialog.pcf-page[open] {
-  top: var(--pc-keyboard-top, 0px);
-  bottom: var(--pc-keyboard-inset, 0px);
-  height: auto;
+  padding-block: var(--pc-keyboard-top, 0px) var(--pc-keyboard-inset, 0px);
+  box-sizing: border-box;
   will-change: auto;
+}
+.pcf-chat .pcf-chat-top, .pcf-chat .pcf-composer {
+  flex-shrink: 0;
+}
+.pcf-chat .pcf-msgs, .pcf-friends .pcf-scroll {
+  min-height: 0;
+  overscroll-behavior: contain;
 }
 dialog.pcf-sheet[open] {
   bottom: var(--pc-keyboard-inset, 0px);

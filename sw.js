@@ -1,5 +1,5 @@
-const version = 'polaroid-2026-12-04-mobile-stable-1'
-const paths = ["assets/index-duplex-cda71e57.js?v=20261204-mobile-stable","assets/gallery-drag.js","assets/index-BZOwHzFu.css","assets/polaroid.css?v=20261204-mobile-stable","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js?v=20261204-mobile-stable","assets/friends.css?v=20261204-mobile-stable","assets/friends.js?v=20261204-mobile-stable","assets/chat-live.js","assets/chat-api.js","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
+const version = 'polaroid-2026-12-04-chat-keyboard-1'
+const paths = ["assets/index-duplex-cda71e57.js?v=20261204-mobile-stable","assets/gallery-drag.js","assets/index-BZOwHzFu.css","assets/polaroid.css?v=20261204-mobile-stable","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js?v=20261204-chat-keyboard","assets/friends.css?v=20261204-chat-keyboard","assets/friends.js?v=20261204-chat-keyboard","assets/chat-live.js","assets/chat-api.js","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'
 const cacheName = prefix + version

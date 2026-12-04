@@ -242,19 +242,31 @@
     keyboardFrame = 0
     var editing = !!document.activeElement?.matches(editable)
     var height = root.clientHeight
+    if (height <= 0) return
+    var minVisible = Math.min(150, height * .45)
+    var available = height - minVisible
+    var hasPrevious = keyboardInset > 0 || keyboardTop > 0
     var top = 0
+    var inset = 0
     var rect = keyboard && keyboard.boundingRect
-    var inset = rect && rect.height > 0 ? height - rect.top : 0
-    if (viewport && Math.abs(viewport.scale - 1) < 0.02 && (editing || keyboardInset > 0 || keyboardTop > 0)) {
-      var visualInset = Math.round(height - viewport.height - viewport.offsetTop)
-      // Filter browser chrome movement when the keyboard isn't open yet.
-      if (height - viewport.height >= (keyboardInset || keyboardTop ? 24 : 80)) {
-        inset = Math.max(inset, visualInset)
-        top = Math.max(0, Math.round(viewport.offsetTop))
+    if (rect && rect.height > 0 && rect.top >= minVisible && rect.top < height) {
+      inset = Math.round(height - rect.top)
+    }
+    if (viewport && Math.abs(viewport.scale - 1) < 0.02 && (editing || hasPrevious)) {
+      var visibleHeight = viewport.height
+      var offset = viewport.offsetTop
+      // Some keyboards publish an incomplete viewport while swapping input surfaces.
+      if (!Number.isFinite(visibleHeight) || !Number.isFinite(offset) || visibleHeight < minVisible || offset > available) {
+        clearTimeout(clearKeyboardTimer)
+        clearKeyboardTimer = 0
+        return
+      }
+      if (height - visibleHeight >= (hasPrevious ? 24 : 80)) {
+        top = Math.max(0, Math.min(Math.round(offset), Math.round(height - visibleHeight)))
+        inset = Math.max(inset, Math.round(height - visibleHeight - top))
       }
     }
-    inset = Math.min(height, Math.max(0, Math.round(inset)))
-
+    inset = Math.max(0, Math.min(Math.floor(available - top), inset))
     if (!inset && !top && (keyboardInset || keyboardTop)) {
       // A brief zero can arrive between resize and scroll during keyboard animation.
       if (!clearKeyboardTimer) {
