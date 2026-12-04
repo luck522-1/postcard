@@ -529,7 +529,7 @@
     refill(chatDlg, [
       h('div', { class: 'pcf-chat-top' },
         h('button', { type: 'button', class: 'pcf-icon-btn', 'aria-label': '返回', html: SVG.back, onclick: closeChat }),
-        h('div', { class: 'pcf-who' }, avatar(f, 26), h('b', { text: f.name }), h('small', { class: 'pcf-status', text: id === 'live' ? (L.mode === 'mock' ? '演示接口' : '') : (f.status || (f.online ? '在线' : '')) })),
+        h('div', { class: 'pcf-who' }, avatar(f, 26), h('b', { text: f.name })),
         h('span')),
       h('div', { class: 'pcf-msgs', role: 'log', 'aria-live': 'polite' }),
       h('button', { type: 'button', class: 'pcf-jump', 'aria-label': '回到最新', onclick: function () { unseen = 0; var b = chatDlg.querySelector('.pcf-msgs'); b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }) } }, h('span'), h('i', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>' })),
@@ -585,11 +585,19 @@
     if (h < 24) return '还有 ' + h + ' 小时'
     return '还有 ' + Math.round(h / 24) + ' 天'
   }
-  function pendingFor(fid) { return outbox.filter(function (x) { return x.fid === fid }) }
+  function pendingFor(fid) {
+    return outbox.filter(function (x) {
+      if (x.fid !== fid) return false
+      // 真后端多位好友共用 live，只显示记在这位好友名下的信
+      if (fid !== 'live') return true
+      return !x.peerId || x.peerId === livePeerId()
+    })
+  }
   function livePeerId() { return L && L.ov && L.ov.peer ? (L.activePeer || L.ov.peer.id) : '' }
   function onwayEl(item) {
     var left = item.deliverAt - Date.now()
-    var to = item.peerName || '对方'
+    var f = friend(item.fid)
+    var to = (f && f.name) || item.peerName || '对方'
     return h('div', { class: 'pcf-onway' },
       h('span', { class: 'pcf-env' }),
       h('div', null, h('b', { text: '正在飞往' + to }),
@@ -1423,7 +1431,7 @@
         face.replaceWith(avatar(person, size))
       }
     }
-    updateFace(header.querySelector('.pcf-avatar'), peer, 34)
+    updateFace(header.querySelector('.pcf-avatar'), peer, 26)
     chatDlg.querySelectorAll('.pcf-msg.them > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, peer, 28) })
     chatDlg.querySelectorAll('.pcf-msg.me > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, me, 28) })
   }
