@@ -398,3 +398,27 @@ dialog.pcf-chat[open]::backdrop {
 .pcf-chat .pcf-msgs {
   background-color: var(--bg);
 }
+
+/* Keep the message scroller's height stable while Android animates the keyboard. */
+dialog.pcf-chat[open] {
+  padding-block-end: var(--pcf-settled-keyboard, 0px);
+}
+.pcf-chat .pcf-composer {
+  --pcf-composer-lift: calc(var(--pc-keyboard-inset, 0px) - var(--pcf-settled-keyboard, 0px));
+  position: relative;
+  z-index: 3;
+  translate: 0 calc(-1 * var(--pcf-composer-lift));
+  background: var(--bg);
+  padding-bottom: calc(8px + max(0px, env(safe-area-inset-bottom, 0px) - var(--pcf-settled-keyboard, 0px)));
+}
+.pcf-chat .pcf-composer::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: max(0px, var(--pcf-composer-lift));
+  background: var(--bg);
+  pointer-events: none;
+}
+.pcf-chat .pcf-jump {
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--pc-keyboard-inset, 0px)) + 74px);
+}
