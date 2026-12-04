@@ -467,11 +467,17 @@
     }
     if (id !== 'live') { f.unread = 0; save() }
     updateBadge()
+    quoted = null
+    await draftLoad().catch(function () {})
     var input = h('input', { type: 'text', placeholder: '写给' + f.name + '的一句话…', enterkeyhint: 'send', maxlength: '500', 'aria-label': '消息',
-      oninput: function () { field.classList.toggle('has-text', !!input.value.trim()) },
+      oninput: function () { field.classList.toggle('has-text', !!input.value.trim()); drafts[id] = input.value; draftSave() },
       onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendText() } } })
+    var quoteBar = h('div', { class: 'pcf-quotebar' }, h('span'),
+      h('button', { type: 'button', 'aria-label': '取消引用', text: '×', onclick: function (e) { e.stopPropagation(); clearQuote(); renderMsgs(false) } }))
     var slowBtn = h('button', { type: 'button', class: 'pcf-slow', 'aria-label': '慢递：选一个到达的日子', html: SVG.clock, onpointerdown: function (event) { event.preventDefault() }, onclick: function () { openSlow() } })
     var field = h('div', { class: 'pcf-field' }, input, slowBtn, h('button', { type: 'button', class: 'pcf-send', 'aria-label': '投进邮筒', html: SVG.plane, onpointerdown: function (event) { event.preventDefault() }, onclick: sendText }))
+    input.value = drafts[id] || ''
+    field.classList.toggle('has-text', !!input.value.trim())
     function fly() {
       if (reduced()) return
       var b = chatDlg.querySelector('.pcf-send')
@@ -480,10 +486,12 @@
     }
     function sendText() {
       var t = input.value.trim(); if (!t) return
+      var q = quoted
       input.value = ''; field.classList.remove('has-text')
+      delete drafts[id]; draftSave(); clearQuote()
       fly()
-      if (id === 'live') { liveSendText(t); return }
-      push(id, { from: 'me', type: 'text', text: t })
+      if (id === 'live') { liveSendText(q ? ('「' + q.text + '」\n' + t) : t); return }
+      push(id, { from: 'me', type: 'text', text: t, quote: q || undefined })
       vibrate(8)
       replyTo(id, { type: 'text', text: t })
     }
@@ -533,10 +541,12 @@
         h('span')),
       h('div', { class: 'pcf-msgs', role: 'log', 'aria-live': 'polite' }),
       h('button', { type: 'button', class: 'pcf-jump', 'aria-label': '回到最新', onclick: function () { unseen = 0; var b = chatDlg.querySelector('.pcf-msgs'); b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }) } }, h('span'), h('i', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>' })),
+      quoteBar,
       h('div', { class: 'pcf-composer' },
         h('button', { type: 'button', class: 'pcf-icon-btn', 'aria-label': '寄明信片', html: SVG.card, onclick: function () { openPicker(id) } }),
         field)])
     unseen = 0
+    paintQuote()
     setupReactions(chatDlg.querySelector('.pcf-msgs'))
     renderMsgs(false)
     if (friendsDlg && friendsDlg.open) friendsDlg.classList.add('pcf-pushed')
@@ -742,7 +752,10 @@
       c.append(reactBadges(m) || '')
       body = h('div', { class: 'pcf-cardwrap' }, c, extra)
     } else {
-      body = h('div', { class: 'pcf-bubble' + (m.status === 'sending' ? ' is-sending' : '') + ((m.text || '').length > 40 ? ' pcf-long' : ''), text: m.text })
+      var bcls = 'pcf-bubble' + (m.status === 'sending' ? ' is-sending' : '') + ((m.text || '').length > 40 ? ' pcf-long' : '')
+      body = h('div', { class: bcls })
+      if (m.quote) body.append(h('span', { class: 'pcf-quote-ref' }, h('b', { text: (m.quote.name || '对方') + '：' }), h('i', { text: m.quote.text })))
+      body.append(document.createTextNode(m.text || ''))
       body.append(reactBadges(m) || '')
       if (extra) body = h('div', { class: 'pcf-colwrap' }, body, extra)
     }
@@ -836,7 +849,8 @@
     // 被长按的那条浮到遮罩上面
     var ghost = target
     ghost.classList.add('pcf-lifted')
-    var bar = h('div', { class: 'pcf-reactbar', role: 'menu' }, REACTS.map(function (e, i) {
+    var mine = m.from === 'me'
+    var row = h('div', { class: 'pcf-react-row' }, REACTS.map(function (e, i) {
       return h('button', { type: 'button', role: 'menuitem', class: m.reacts && m.reacts.me === e ? 'on' : null, style: { '--i': i }, text: e, 'aria-label': '回应 ' + e, onclick: function (ev) {
         ev.stopPropagation()
         m.reacts = m.reacts || {}
@@ -845,17 +859,81 @@
         vibrate(8); save(); close(); renderMsgs(false)
       } })
     }))
-    var mine = m.from === 'me'
-    var top = r.top - 62
-    if (top < 70) top = r.bottom + 12
-    bar.style.top = top + 'px'
-    if (mine) bar.style.right = Math.max(10, innerWidth - r.right) + 'px'; else bar.style.left = Math.max(10, r.left) + 'px'
+    var acts = []
+    if (m.type === 'text' && m.text) acts.push({ label: '复制', run: function () { copyText(m.text) } })
+    acts.push({ label: '引用', run: function () { setQuote(m, mine); renderMsgs(false) } })
+    if (mine && Date.now() - m.t < 12e4) acts.push({ label: '撤回', run: function () { recall(m) } })
+    acts.push({ label: '删除', run: function () { removeLocal(m) } })
+    var actions = h('div', { class: 'pcf-react-row pcf-actions' }, acts.map(function (a) {
+      return h('button', { type: 'button', role: 'menuitem', class: 'pcf-act', text: a.label, onclick: function (ev) { ev.stopPropagation(); close(); a.run() } })
+    }))
+    var bar = h('div', { class: 'pcf-reactbar pcf-rich', role: 'menu' }, row, actions)
     function close() { reactClose = null; shade.classList.remove('on'); bar.classList.remove('on'); ghost.classList.remove('on'); setTimeout(function () { shade.remove(); bar.remove(); ghost.classList.remove('pcf-lifted') }, 260) }
     shade.addEventListener('click', function () { if (Date.now() - swallowClick > 450) close() })
     reactClose = close
     host.append(shade, bar)
+    var bh = bar.offsetHeight || 52, bw = bar.offsetWidth || 240
+    var top = r.top - bh - 10
+    if (top < 70) top = r.bottom + 12
+    bar.style.top = top + 'px'
+    if (mine) bar.style.right = Math.max(10, innerWidth - r.right) + 'px'
+    else bar.style.left = Math.max(10, Math.min(r.left, innerWidth - bw - 10)) + 'px'
     requestAnimationFrame(function () { shade.classList.add('on'); bar.classList.add('on'); ghost.classList.add('on') })
   }
+
+  // ---------- 复制 · 引用 · 撤回 · 删除 ----------
+  var quoted = null, drafts = {}, draftTimer = 0
+  function copyText(text) {
+    function done() { toast('已经复制好了') }
+    function fallback() {
+      var ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'
+      document.body.append(ta)
+      ta.select()
+      var ok = false
+      try { ok = document.execCommand('copy') } catch (e) {}
+      ta.remove()
+      if (ok) done(); else toast('没能复制，试试长按选中')
+    }
+    try {
+      if (!navigator.clipboard) return fallback()
+      navigator.clipboard.writeText(text).then(done, fallback)
+    } catch (e) { fallback() }
+  }
+  function setQuote(m, mine) {
+    quoted = {
+      id: m.id,
+      name: mine ? '我' : ((friend(chatId) || {}).name || '对方'),
+      text: m.type === 'card' ? '[明信片] ' + ((m.card && m.card.title) || '') : String(m.text || '').slice(0, 60)
+    }
+    paintQuote()
+  }
+  function clearQuote() { quoted = null; paintQuote() }
+  function paintQuote() {
+    var slot = chatDlg && chatDlg.querySelector('.pcf-quotebar'); if (!slot) return
+    slot.classList.toggle('on', !!quoted)
+    var t = slot.querySelector('span')
+    if (t) t.textContent = quoted ? '回复 ' + quoted.name + '：' + quoted.text : ''
+  }
+  function recall(m) {
+    if (Date.now() - m.t > 12e4) { toast('超过两分钟，撤不回了'); return }
+    m.type = 'sys'
+    m.text = '你撤回了一封信'
+    delete m.card
+    m.reacts = null
+    clearQuote()
+    save(); renderMsgs(false); renderFriends()
+    if (chatId === 'live') toast('已在这台设备上撤回；对方那边要服务端支持')
+  }
+  function removeLocal(m) {
+    var list = state.msgs[chatId] || []
+    var i = list.indexOf(m)
+    if (i >= 0) list.splice(i, 1)
+    save(); renderMsgs(false); renderFriends()
+  }
+  function draftLoad() { return kvGet('kv', 'drafts').then(function (v) { if (v && typeof v === 'object') drafts = v }, function () {}) }
+  function draftSave() { clearTimeout(draftTimer); draftTimer = setTimeout(function () { kvPut('kv', 'drafts', drafts).catch(function () {}) }, 300) }
 
   function push(fid, m) {
     m.id = m.id || uid(); m.t = m.t || Date.now()

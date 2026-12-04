@@ -609,3 +609,21 @@ html.pc-native-keyboard .pcf-chat .pcf-jump { bottom: 74px; }
 .pcf-msg.me:has(> .pcf-face-slot) + .pcf-hint.me,
 .pcf-msg.me:has(> .pcf-face-slot) + .pcf-hint.me + .pcf-receipt{margin-inline-end:41px}
 
+/* ===== 长按菜单：表情 + 复制/引用/撤回/删除 ===== */
+.pcf-reactbar.pcf-rich{flex-direction:column;align-items:stretch;gap:4px;border-radius:20px;padding:6px;max-width:calc(100vw - 20px)}
+.pcf-react-row{display:flex;gap:2px;align-items:center;justify-content:space-around}
+.pcf-actions{border-top:1px solid var(--pcf-hair);padding-top:5px;margin-top:2px;gap:0}
+.pcf-reactbar .pcf-act{width:auto;height:36px;padding:0 13px;border-radius:11px;font-family:var(--serif,"Songti SC",serif);font-size:14px;color:var(--text-dim);display:block;transform:none;opacity:1;transition:background-color .18s}
+.pcf-reactbar.on .pcf-act{transform:none;opacity:1}
+.pcf-reactbar .pcf-act:active{background:var(--accent-soft);transform:none}
+/* 引用条（输入框上方） */
+.pcf-quotebar{display:none;align-items:center;gap:8px;margin:0 12px 4px;padding:7px 12px;border-radius:12px;background:var(--accent-soft);color:var(--text-dim);font-family:var(--serif,"Songti SC",serif);font-size:12.5px}
+.pcf-quotebar.on{display:flex}
+.pcf-quotebar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcf-quotebar button{border:0;background:none;color:var(--text-faint);font-size:18px;line-height:1;padding:2px 6px;cursor:pointer}
+/* 气泡里的引用块 */
+.pcf-quote-ref{display:block;margin:0 0 5px;padding-left:8px;border-left:2px solid #a8442f66;color:#8a7d74;font-family:var(--serif,"Songti SC",serif);font-size:12.5px;line-height:1.45}
+.pcf-quote-ref b{font-weight:400;opacity:.75}
+.pcf-quote-ref i{font-style:normal}
+@media (prefers-color-scheme:dark){.pcf-quote-ref{color:#a99c90;border-left-color:#e0a3b066}}
+
