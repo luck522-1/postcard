@@ -1,0 +1,35 @@
+.gallery-tools {
+  position: sticky; top: env(safe-area-inset-top); z-index: 1;
+  display: grid; gap: var(--s2); padding-block: var(--s2); background: var(--surface-1);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .gallery-tools { background: var(--glass); backdrop-filter: blur(var(--blur)); }
+}
+.gallery-tools input,.gallery-tools select,.gallery-tools button {
+  min-height: var(--touch); min-width: var(--touch); padding-inline: var(--s3); font: inherit;
+  color: var(--text); border: var(--rule) solid var(--line); border-radius: var(--pill); background: var(--surface-2);
+}
+.gallery-tools input:focus { border-color: var(--accent); }
+.gallery-tools button { cursor: pointer; }
+.gallery-tools button:disabled { color: var(--text-dim); cursor: default; }
+.gallery-tools .tag-strip button { background: transparent; white-space: nowrap; }
+.gallery-tools .tag-strip button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+.gallery-actions,.tag-strip { display: flex; align-items: center; gap: var(--s2); }
+.gallery-actions { justify-content: space-between; flex-wrap: wrap; }
+.batch-actions { justify-content: flex-start; }
+.batch-actions span,.selected-title { color: var(--text-dim); font-size: var(--size-sm); }
+.tag-strip { overflow-x: auto; padding: var(--s1); }
+.photo-link,.photo-select { touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
+.photo-link img,.photo-select img { pointer-events: none; }
+.photo-select {
+  position: relative; display: block; width: 100%; min-height: var(--touch); padding: 0;
+  border: 0; color: var(--text); background: transparent; cursor: pointer;
+}
+.pick-mark {
+  position: absolute; top: var(--s2); right: var(--s2); display: grid; place-items: center;
+  width: var(--s6); height: var(--s6); border: var(--rule) solid var(--text);
+  border-radius: var(--pill); background: var(--surface-1);
+}
+.picked { outline: var(--rule) solid var(--accent); outline-offset: var(--s1); border-radius: var(--radius-photo); }
+.picked .pick-mark { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.selected-title { display: block; margin-top: var(--s2); overflow-wrap: anywhere; }

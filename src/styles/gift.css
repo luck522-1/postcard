@@ -1,0 +1,27 @@
+.letter-page { min-height: 75vh; display: grid; align-content:center; justify-items:center; gap:var(--s6); }
+.letter-page form,.gift-section { display:grid; gap:var(--s4); }
+.letter-page input { display:block; width:100%; margin-block:var(--s2); }
+.envelope { position:relative; width:calc(var(--s12)*3); aspect-ratio:1.6; background:var(--surface-2); border:var(--rule) solid var(--accent); border-radius:var(--radius-photo); perspective:1200px; }
+.envelope i { display:block; height:70%; background:var(--accent); clip-path:polygon(0 0,100% 0,50% 100%); transform-origin:top; }
+.envelope.open i { transform:rotateX(165deg); transition:transform var(--flip-time) var(--ease); }
+.gift-paper { padding:var(--s6); background:var(--paper); color:var(--paper-ink); border-radius:var(--radius-photo); font-family:var(--serif); max-width:36em; animation:letter-in var(--sheet-time) var(--ease); }
+.gift-paper p { margin-block:var(--s4); color:inherit; }
+.gift-paper footer { text-align:right; }
+@keyframes letter-in { from { opacity:0; transform:translateY(var(--s3)); } }
+.gift-section { padding-block:var(--s4); }
+.gift-section ol { padding-inline-start:var(--s6); color:var(--text-dim); }
+.gift-section .action { justify-self:start; }
+@media(prefers-reduced-motion:reduce){.gift-paper,.envelope.open i { animation:none;transition:none; }}
+
+.letter-page button,.gift-section button { background:var(--surface-1); font-family:var(--sans); cursor:pointer; }
+.letter-page input { min-height:var(--touch); padding:var(--s2) var(--s3); background:var(--surface-2); color:var(--text); border:var(--rule) solid var(--line); border-radius:var(--radius-photo); font:inherit; }
+.letter-page label { display:grid; gap:var(--s1); color:var(--text-dim); }
+.letter-page .action,.gift-section .action { margin-top:0; }
+.gift-reminder { margin-top:var(--s4); padding:var(--s4); border:var(--rule) solid var(--line); border-radius:var(--radius-collection); background:var(--surface-1); }
+.gift-section pre { white-space:pre-wrap; color:var(--text-dim); }
+
+.action.primary-action {
+  border-color: transparent;
+  background: var(--primary-button-bg);
+  color: var(--primary-button-text);
+}

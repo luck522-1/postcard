@@ -1,0 +1,17 @@
+{
+  "appId": "io.github.luck5221.postcards",
+  "appName": "我的明信片",
+  "webDir": "dist-android",
+  "backgroundColor": "#0f0e0c",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "DARK",
+      "hidden": false
+    }
+  }
+}

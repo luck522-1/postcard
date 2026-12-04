@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-android/
+apk-output/
+android/
+.gradle/
+*.p12
+*.jks
+*.keystore
+*.zip
+*.apk
+*.aab
