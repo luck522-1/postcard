@@ -468,15 +468,17 @@
     if (id !== 'live') { f.unread = 0; save() }
     updateBadge()
     quoted = null
-    await draftLoad().catch(function () {})
+    var draftKey = conversationDraftKey(id)
+    var draft = await readConversationDraft(id, draftKey)
+    if (!isCurrentConversation(id, draftKey)) return
     var input = h('input', { type: 'text', placeholder: '写给' + f.name + '的一句话…', enterkeyhint: 'send', maxlength: '500', 'aria-label': '消息',
-      oninput: function () { field.classList.toggle('has-text', !!input.value.trim()); drafts[id] = input.value; draftSave() },
+      oninput: function () { field.classList.toggle('has-text', !!input.value.trim()); saveConversationDraft(draftKey, input.value) },
       onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendText() } } })
     var quoteBar = h('div', { class: 'pcf-quotebar' }, h('span'),
       h('button', { type: 'button', 'aria-label': '取消引用', text: '×', onclick: function (e) { e.stopPropagation(); clearQuote(); renderMsgs(false) } }))
     var slowBtn = h('button', { type: 'button', class: 'pcf-slow', 'aria-label': '慢递：选一个到达的日子', html: SVG.clock, onpointerdown: function (event) { event.preventDefault() }, onclick: function () { openSlow() } })
     var field = h('div', { class: 'pcf-field' }, input, slowBtn, h('button', { type: 'button', class: 'pcf-send', 'aria-label': '投进邮筒', html: SVG.plane, onpointerdown: function (event) { event.preventDefault() }, onclick: sendText }))
-    input.value = drafts[id] || ''
+    input.value = draft
     field.classList.toggle('has-text', !!input.value.trim())
     function fly() {
       if (reduced()) return
@@ -485,10 +487,10 @@
       b.classList.remove('pcf-flown'); void b.offsetWidth; b.classList.add('pcf-flown')
     }
     function sendText() {
-      var t = input.value.trim(); if (!t) return
+      var t = input.value.trim(); if (!t || !isCurrentConversation(id, draftKey) || (id === 'live' && L.selecting)) return
       var q = quoted
       input.value = ''; field.classList.remove('has-text')
-      delete drafts[id]; draftSave(); clearQuote()
+      saveConversationDraft(draftKey, ''); clearQuote()
       fly()
       if (id === 'live') { liveSendText(q ? ('「' + q.text + '」\n' + t) : t); return }
       push(id, { from: 'me', type: 'text', text: t, quote: q || undefined })
@@ -524,12 +526,16 @@
         return options[chosen].at()
       }
       var go = h('button', { type: 'button', class: 'pcf-primary', text: '投进邮筒', onclick: function () {
+        if (!isCurrentConversation(id, draftKey) || (id === 'live' && L.selecting)) { toast('会话已变更，请重新选择'); return }
         var at = chosenAt()
         var label = chosen === 3 ? new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : options[chosen].tag
         dialog.closeSheet()
         if (at - Date.now() < 6e4) { sendText(); return }
         input.value = ''; field.classList.remove('has-text')
-        scheduleText(id, text, at, label).then(function () { toast('会在 ' + label + ' 寄到，' + humanLeft(at - Date.now())) })
+        scheduleText(id, text, at, label).then(function () {
+          if (!input.value) saveConversationDraft(draftKey, '')
+          toast('会在 ' + label + ' 寄到，' + humanLeft(at - Date.now()))
+        }).catch(function () { input.value = text; field.classList.add('has-text'); toast('没能保存慢递，请重试') })
       } })
       var dialog = sheet('这封信，什么时候到？', h('div', { class: 'pcf-slow-body' },
         h('p', { text: '慢一点，让它落在对方最想收到的那天。' }), list, when), go)
@@ -557,6 +563,7 @@
   }
   function closeChat() {
     if (!chatDlg) return Promise.resolve()
+    if (reactClose) reactClose()
     chatDlg.style.transform = ''
     if (friendsDlg) { friendsDlg.style.transform = ''; friendsDlg.style.removeProperty('--pcf-dim'); friendsDlg.classList.remove('pcf-pushed') }
     chatId = null
@@ -600,8 +607,12 @@
       if (x.fid !== fid) return false
       // 真后端多位好友共用 live，只显示记在这位好友名下的信
       if (fid !== 'live') return true
-      return !x.peerId || x.peerId === livePeerId()
+      return isOwnedLiveLetter(x)
     })
+  }
+  function isOwnedLiveLetter(item) {
+    return !!L?.signedIn && !!item.clientId && item.accountId === L.ov?.me?.id &&
+      item.mode === L.mode && item.peerId === livePeerId()
   }
   function livePeerId() { return L && L.ov && L.ov.peer ? (L.activePeer || L.ov.peer.id) : '' }
   function onwayEl(item) {
@@ -621,29 +632,36 @@
     if (!due.length) { if (outbox.length && chatDlg && chatId) renderMsgs(false); return }
     for (var i = 0; i < due.length; i++) {
       var it = due[i]
+      if (it.fid === 'live') {
+        if (chatId !== 'live' || !isOwnedLiveLetter(it)) continue
+        if (!await liveSendText(it.text, it.clientId)) continue
+      } else {
+        push(it.fid, { from: 'me', type: 'text', text: it.text, t: it.deliverAt })
+        vibrate(8)
+        replyTo(it.fid, { type: 'text', text: it.text })
+      }
       outbox = outbox.filter(function (x) { return x.id !== it.id })
       await outboxSave()
-      try {
-        if (it.fid === 'live') {
-          // 真后端只能在打开着这段对话时补寄，而且不能寄错人
-          var peerNow = livePeerId()
-          if (L && L.signedIn && L.ov && chatId === 'live' && (!it.peerId || it.peerId === peerNow)) await liveSendText(it.text)
-          else { outbox.push(it); await outboxSave(); continue }
-        } else {
-          push(it.fid, { from: 'me', type: 'text', text: it.text, t: it.deliverAt })
-          vibrate(8)
-          replyTo(it.fid, { type: 'text', text: it.text })
-        }
-      } catch (e) { outbox.push(it); await outboxSave() }
     }
     if (chatDlg && chatId) renderMsgs(false)
     renderFriends()
   }
   async function scheduleText(fid, text, at, label) {
-    await outboxLoad()
     var f = friend(fid)
-    outbox.push({ id: uid(), fid: fid, text: text, deliverAt: at, label: label, peerName: f ? f.name : '', peerId: fid === 'live' ? livePeerId() : '', createdAt: Date.now() })
-    await outboxSave()
+    var letter = { id: uid(), fid: fid, text: text, deliverAt: at, label: label, peerName: f ? f.name : '', createdAt: Date.now() }
+    if (fid === 'live') {
+      letter.peerId = livePeerId()
+      letter.accountId = L.ov?.me?.id
+      letter.mode = L.mode
+      letter.clientId = L.newId()
+    }
+    await outboxLoad()
+    outbox.push(letter)
+    try { await kvPut('kv', 'outbox', outbox) }
+    catch (error) {
+      outbox = outbox.filter(function (item) { return item.id !== letter.id })
+      throw error
+    }
     if (chatId === fid) renderMsgs(true)
   }
   // 从屏幕左边缘往右拖，像 iPhone 一样拖回上一页
@@ -864,8 +882,8 @@
     var acts = []
     if (m.type === 'text' && m.text) acts.push({ label: '复制', run: function () { copyText(current().text) } })
     acts.push({ label: '引用', run: function () { setQuote(current(), mine); renderMsgs(false) } })
-    if (mine && Date.now() - m.t < 12e4) acts.push({ label: '撤回', run: function () { recall(current()) } })
-    acts.push({ label: '删除', run: function () { removeLocal(current()) } })
+    if (chatId !== 'live' && mine && Date.now() - m.t < 12e4) acts.push({ label: '撤回', run: function () { recall(current()) } })
+    acts.push({ label: chatId === 'live' ? '仅在本机删除' : '删除', run: function () { removeLocal(current()) } })
     var actions = h('div', { class: 'pcf-react-row pcf-actions' }, acts.map(function (a) {
       return h('button', { type: 'button', role: 'menuitem', class: 'pcf-act', text: a.label, onclick: function (ev) { ev.stopPropagation(); close(); a.run() } })
     }))
@@ -884,7 +902,7 @@
   }
 
   // ---------- 复制 · 引用 · 撤回 · 删除 ----------
-  var quoted = null, drafts = {}, draftTimer = 0
+  var quoted = null
   function copyText(text) {
     function done() { toast('已经复制好了') }
     function fallback() {
@@ -920,7 +938,7 @@
   }
   // 真后端删不了服务端的消息，但可以在这台设备上藏起来
   var hidden = {}, hiddenLoaded = false
-  function hiddenKey() { return 'live:' + (L && L.ov && L.ov.peer ? (L.activePeer || L.ov.peer.id) : '') }
+  function hiddenKey() { return conversationDraftKey('live').replace(/^draft:/, 'hidden:') }
   function hiddenLoad() {
     if (hiddenLoaded) return Promise.resolve()
     hiddenLoaded = true
@@ -938,12 +956,6 @@
   function recall(m) {
     if (Date.now() - m.t > 12e4) { toast('超过两分钟，撤不回了'); return }
     clearQuote()
-    if (chatId === 'live') {
-      hideOne(m.id)
-      if (L) liveBuild(false)
-      toast('已在这台设备上撤回；对方那边要服务端支持')
-      return
-    }
     m.type = 'sys'
     m.text = '你撤回了一封信'
     delete m.card
@@ -961,8 +973,24 @@
     if (i >= 0) list.splice(i, 1)
     save(); renderMsgs(false); renderFriends()
   }
-  function draftLoad() { return kvGet('kv', 'drafts').then(function (v) { if (v && typeof v === 'object') drafts = v }, function () {}) }
-  function draftSave() { clearTimeout(draftTimer); draftTimer = setTimeout(function () { kvPut('kv', 'drafts', drafts).catch(function () {}) }, 300) }
+  function conversationDraftKey(id) {
+    var account = L?.ov?.me?.id, peer = L?.ov?.peer?.id
+    return id === 'live' ? 'draft:' + JSON.stringify([L?.mode, account, peer]) : 'draft:demo:' + id
+  }
+  function isCurrentConversation(id, key) {
+    return chatId === id && conversationDraftKey(id) === key && (id !== 'live' || !!L?.ov?.peer)
+  }
+  async function readConversationDraft(id, key) {
+    try {
+      var value = await kvGet('kv', key)
+      if (typeof value === 'string') return value
+      // The old live draft has no recorded sender or recipient.
+      return id === 'live' ? '' : (await kvGet('kv', 'drafts'))?.[id] || ''
+    } catch (e) { return '' }
+  }
+  function saveConversationDraft(key, value) {
+    kvPut('kv', key, value).catch(function () {})
+  }
 
   function push(fid, m) {
     m.id = m.id || uid(); m.t = m.t || Date.now()
@@ -1900,17 +1928,20 @@
   }
   function liveQueue(p) {
     if (!L.signedIn || !L.ov || L.selecting || L.ov.connection !== 'connected') return null
-    p.cid = L.newId(); p.t = Date.now(); p.status = 'sending'; p.epoch = L.epoch
+    p.cid = p.cid || L.newId(); p.t = Date.now(); p.status = 'sending'; p.epoch = L.epoch
     L.pending.push(p)
     return p
   }
-  async function liveSendText(t) {
-    var p = liveQueue({ kind: 'text', text: t })
+  async function liveSendText(t, clientId) {
+    if (clientId && (L.pending.some(function (p) { return p.cid === clientId }) ||
+        L.server.some(function (m) { return m.clientId === clientId && m.senderId === L.ov?.me?.id }))) return true
+    var p = liveQueue({ kind: 'text', text: t, cid: clientId })
     if (!p) return
     await liveSavePending()
     vibrate(8)
     liveBuild(true)
     liveRun(p)
+    return true
   }
   // 缩成最长边 960 的 JPEG，超过 2 MB 就再压一压
   async function shrinkJpeg(file, rotate) {

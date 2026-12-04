@@ -1,5 +1,5 @@
-const version = 'polaroid-2026-12-04-security-1'
-const paths = ["assets/index-duplex-cda71e57.js?v=20261204-mobile-stable","assets/gallery-drag.js","assets/index-BZOwHzFu.css","assets/polaroid.css?v=20261204-mobile-stable","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js?v=20261204-native-keyboard","assets/friends.css?v=20261204-letter9","assets/friends.js?v=20261204-security1","assets/chat-live.js?v=20261204-security1","assets/chat-api.js?v=20261204-security1","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
+const version = 'polaroid-2026-12-04-review-1'
+const paths = ["assets/index-duplex-cda71e57.js?v=20261204-mobile-stable","assets/gallery-drag.js","assets/index-BZOwHzFu.css","assets/polaroid.css?v=20261204-mobile-stable","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js?v=20261204-native-keyboard","assets/friends.css?v=20261204-letter9","assets/friends.js?v=20261204-review1","assets/chat-live.js?v=20261204-security1","assets/chat-api.js?v=20261204-security1","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'
 const cacheName = prefix + version
@@ -43,13 +43,6 @@ self.addEventListener('activate', event => {
     const previous = keys.filter(key => key.startsWith(prefix) && key !== cacheName)
     await Promise.all(previous.map(key => caches.delete(key)))
     await self.clients.claim()
-    // 换版时把开着的页面直接带到新版本，不用用户再点一次
-    if (!previous.length) return
-    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    await Promise.all(clients.map(async client => {
-      if (client.frameType !== 'top-level' || !('navigate' in client)) return
-      try { await client.navigate(client.url) } catch (error) {}
-    }))
   })())
 })
 
