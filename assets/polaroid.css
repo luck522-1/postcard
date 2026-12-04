@@ -425,18 +425,14 @@ html:has(main .import-page) {
   overflow-x: clip;
 }
 
-/* Keep the selection count next to its control and give every batch action its own tap target. */
+/* Keep all four batch buttons on the same row and leave room for the count. */
 .gallery-tools .batch-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.batch-selection-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+.gallery-tools .batch-actions [role="status"] {
   grid-column: 1 / -1;
-  gap: 8px 12px;
 }
 .gallery-tools .batch-actions button,
 .gallery-page .batch-sheet button,
@@ -445,8 +441,9 @@ html:has(main .import-page) {
   min-height: 48px;
 }
 .gallery-tools .batch-actions button {
-  min-width: 48px;
-  padding-inline: 8px;
+  min-width: 0;
+  padding-inline: 4px;
+  font-size: clamp(12px, 3.6vw, 16px);
   white-space: nowrap;
 }
 .gallery-page .batch-sheet .batch-create-category {
@@ -457,4 +454,27 @@ html:has(main .import-page) {
   translate: 0 calc(-1 * var(--batch-keyboard-inset));
   max-height: min(calc(100dvh - 24px), calc(100vh - var(--batch-keyboard-inset) - 24px));
   overflow-y: auto;
+}
+
+.masonry .photo-link.is-gallery-drag-source,
+.masonry .photo-link.is-gallery-drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.masonry .photo-link.is-gallery-drag-source {
+  opacity: .7;
+}
+.gallery-drag-ghost {
+  position: fixed !important;
+  z-index: 1000;
+  margin: 0 !important;
+  pointer-events: none;
+  transform: translate(-50%, -84%);
+  opacity: .86;
+  border-radius: 8px;
+  box-shadow: 0 8px 28px #0005;
+}
+.masonry .photo-link[data-gallery-drag-id] {
+  -webkit-touch-callout: none;
+  user-select: none;
 }
