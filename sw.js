@@ -1,5 +1,5 @@
-const version = 'polaroid-2026-12-04-letter-4'
-const paths = ["assets/index-duplex-cda71e57.js?v=20261204-mobile-stable","assets/gallery-drag.js","assets/index-BZOwHzFu.css","assets/polaroid.css?v=20261204-mobile-stable","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js?v=20261204-native-keyboard","assets/friends.css?v=20261204-letter4","assets/friends.js?v=20261204-letter4","assets/chat-live.js?v=20261204-friends","assets/chat-api.js?v=20261204-friends","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
+const version = 'polaroid-2026-12-04-letter-6'
+const paths = ["assets/index-duplex-cda71e57.js?v=20261204-mobile-stable","assets/gallery-drag.js","assets/index-BZOwHzFu.css","assets/polaroid.css?v=20261204-mobile-stable","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js?v=20261204-native-keyboard","assets/friends.css?v=20261204-letter6","assets/friends.js?v=20261204-letter6","assets/chat-live.js?v=20261204-friends","assets/chat-api.js?v=20261204-friends","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'
 const cacheName = prefix + version
@@ -28,6 +28,8 @@ self.addEventListener('install', event => {
         if (!optional) throw error
       }
     }))
+    // 装好就直接接班，不等用户点“点击刷新”
+    await self.skipWaiting()
   })())
 })
 
@@ -38,8 +40,16 @@ self.addEventListener('message', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys()
-    await Promise.all(keys.filter(key => key.startsWith(prefix) && key !== cacheName).map(key => caches.delete(key)))
+    const previous = keys.filter(key => key.startsWith(prefix) && key !== cacheName)
+    await Promise.all(previous.map(key => caches.delete(key)))
     await self.clients.claim()
+    // 换版时把开着的页面直接带到新版本，不用用户再点一次
+    if (!previous.length) return
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    await Promise.all(clients.map(async client => {
+      if (client.frameType !== 'top-level' || !('navigate' in client)) return
+      try { await client.navigate(client.url) } catch (error) {}
+    }))
   })())
 })
 

@@ -529,7 +529,7 @@
     refill(chatDlg, [
       h('div', { class: 'pcf-chat-top' },
         h('button', { type: 'button', class: 'pcf-icon-btn', 'aria-label': '返回', html: SVG.back, onclick: closeChat }),
-        h('div', { class: 'pcf-who' }, avatar(f, 26), h('b', { text: f.name })),
+        h('div', { class: 'pcf-who' }, avatar(f, 32), h('b', { text: f.name })),
         h('span')),
       h('div', { class: 'pcf-msgs', role: 'log', 'aria-live': 'polite' }),
       h('button', { type: 'button', class: 'pcf-jump', 'aria-label': '回到最新', onclick: function () { unseen = 0; var b = chatDlg.querySelector('.pcf-msgs'); b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }) } }, h('span'), h('i', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>' })),
@@ -735,7 +735,7 @@
     if (m.status === 'failed') extra = h('button', { type: 'button', class: 'pcf-failed', onclick: function () { retry(m) } }, h('i', { text: '!' }), (retryFns[m.id] || m.live) ? '没有寄出，点这里重试' : '没有寄出，点这里删掉')
     var mine = m.from === 'me'
     var f = mine ? (chatId === 'live' ? liveSelf() : null) : friend(chatId)
-    var face = f ? h('span', { class: 'pcf-face-slot' }, last ? avatar(f, 28) : null) : null
+    var face = f ? h('span', { class: 'pcf-face-slot' }, last ? avatar(f, 32) : null) : null
     var body
     if (m.type === 'card') {
       var c = cardEl(m, isNew)
@@ -767,7 +767,7 @@
     if (last && last.from === 'me' && (last.status === 'sent' || last.status === 'read')) nodes.push(h('div', { class: 'pcf-receipt', text: last.status === 'read' ? '已读到这封信' : '信已寄到' }))
     else if (last && last.from === 'me' && last.live && last.status === 'sending' && last.type === 'text') nodes.push(h('div', { class: 'pcf-receipt', text: '正在投递…' }))
     pendingFor(chatId).forEach(function (item) { nodes.push(onwayEl(item)) })
-    if (typing[chatId]) { var tf = friend(chatId); nodes.push(h('div', { class: 'pcf-msg them pcf-first pcf-last pcf-typing pcf-new' }, h('span', { class: 'pcf-face-slot' }, tf ? avatar(tf, 28) : null), h('div', { class: 'pcf-bubble' }, h('i'), h('i'), h('i')))) }
+    if (typing[chatId]) { var tf = friend(chatId); nodes.push(h('div', { class: 'pcf-msg them pcf-first pcf-last pcf-typing pcf-new' }, h('span', { class: 'pcf-face-slot' }, tf ? avatar(tf, 32) : null), h('div', { class: 'pcf-bubble' }, h('i'), h('i'), h('i')))) }
     var gap = box.scrollHeight - box.scrollTop - box.clientHeight, atBottom = gap < (chatId === 'live' ? 32 : 120)
     var keep = box.scrollTop
     box.replaceChildren.apply(box, nodes)
@@ -1431,9 +1431,9 @@
         face.replaceWith(avatar(person, size))
       }
     }
-    updateFace(header.querySelector('.pcf-avatar'), peer, 26)
-    chatDlg.querySelectorAll('.pcf-msg.them > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, peer, 28) })
-    chatDlg.querySelectorAll('.pcf-msg.me > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, me, 28) })
+    updateFace(header.querySelector('.pcf-avatar'), peer, 32)
+    chatDlg.querySelectorAll('.pcf-msg.them > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, peer, 32) })
+    chatDlg.querySelectorAll('.pcf-msg.me > .pcf-face-slot > .pcf-avatar').forEach(function (face) { updateFace(face, me, 32) })
   }
 
   function livePeer(member) {
