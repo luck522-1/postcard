@@ -1,4 +1,4 @@
-const version = 'polaroid-2026-12-03-chat-live-1'
+const version = 'polaroid-2026-12-04-chat-live-2'
 const paths = ["assets/index-duplex-cda71e57.js","assets/index-BZOwHzFu.css","assets/polaroid.css","assets/hand-a.woff2","assets/hand-b.woff2","assets/polaroid.js","assets/friends.css","assets/friends.js","assets/chat-live.js","assets/chat-api.js","icon-192.png","icon-512.png","icon-maskable-512.png","index.html","manifest.webmanifest"]
 const scope = self.registration.scope
 const prefix = 'postcards:' + scope + ':'

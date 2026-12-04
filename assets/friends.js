@@ -591,7 +591,7 @@
     if (last && last.from === 'me' && (last.status === 'sent' || last.status === 'read')) nodes.push(h('div', { class: 'pcf-receipt', text: last.status === 'read' ? '已读' : '已送达' }))
     else if (last && last.from === 'me' && last.live && last.status === 'sending' && last.type === 'text') nodes.push(h('div', { class: 'pcf-receipt', text: '正在发送…' }))
     if (typing[chatId]) { var tf = friend(chatId); nodes.push(h('div', { class: 'pcf-msg them pcf-first pcf-last pcf-typing pcf-new' }, h('span', { class: 'pcf-face-slot' }, tf ? avatar(tf, 28) : null), h('div', { class: 'pcf-bubble' }, h('i'), h('i'), h('i')))) }
-    var gap = box.scrollHeight - box.scrollTop - box.clientHeight, atBottom = gap < 120
+    var gap = box.scrollHeight - box.scrollTop - box.clientHeight, atBottom = gap < (chatId === 'live' ? 32 : 120)
     var keep = box.scrollTop
     box.replaceChildren.apply(box, nodes)
     if (atBottom) { unseen = 0; box.scrollTo({ top: box.scrollHeight, behavior: animateLast && !reduced() ? 'smooth' : 'auto' }) }
@@ -638,7 +638,13 @@
       var p = box.querySelector('.pcf-pressing'); if (p) p.classList.remove('pcf-pressing')
     }
     ;['pointermove', 'pointerup', 'pointercancel'].forEach(function (n) { box.addEventListener(n, cancel) })
-    box.addEventListener('scroll', function () { updateJump(); if (chatId === 'live' && box.scrollTop < 60) liveOlder() }, { passive: true })
+    box.addEventListener('scroll', function () {
+      updateJump()
+      if (chatId === 'live') {
+        if (box.scrollTop < 60) liveOlder()
+        liveMarkRead()
+      }
+    }, { passive: true })
     box.addEventListener('click', function (e) {
       if (Date.now() - swallowClick < 500) { e.preventDefault(); e.stopPropagation(); return }
       if (reactClose) { e.preventDefault(); e.stopPropagation(); reactClose() }
@@ -1129,13 +1135,22 @@
     NETWORK_ERROR: '网络不太好，请稍后再试'
   }
   function errText(e) {
-    var code = (e && (e.code || e.message)) || ''
+    var code = errCode(e)
     if (ERR[code]) return ERR[code]
     for (var k in ERR) if (code.indexOf(k) >= 0) return ERR[k]
     if (/network|fetch|timeout|offline/i.test(code)) return ERR.NETWORK_ERROR
     return code ? '出了点问题（' + String(code).slice(0, 40) + '）' : '出了点问题，请稍后再试'
   }
-  function errCode(e) { return (e && (e.code || e.message)) || '' }
+  function errCode(e) {
+    if (!e) return ''
+    var message = String(e.message || ''), code = String(e.code || '')
+    var chatError = message.match(/\bCHAT_[A-Z_]+\b/)
+    if (chatError) return chatError[0]
+    if (code === 'invalid_password' || code === 'not_found') return 'AUTH_INVALID_CREDENTIALS'
+    if (/^(token_expired|invalid_refresh_token|refresh_token_expired|PGRST301|AUTH_SESSION_MISSING)$/i.test(code)) return 'AUTH_SESSION_MISSING'
+    if (code === 'unreachable') return 'NETWORK_ERROR'
+    return code || message
+  }
   // 消息 id 是十进制字符串，可能超过 JS 安全整数，按长度再按字典序比
   function cmp(a, b) { a = String(a || '0'); b = String(b || '0'); return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0) }
 
@@ -1150,7 +1165,7 @@
     var r = null
     try { r = ready ? await ready : null } catch (e) { r = null }
     if (!r) return
-    L = { mode: r.mode, api: r.api, newId: r.newClientId, error: r.error, ov: null, signedIn: false, server: [], pending: [], ratio: {}, paths: {}, lastId: null, firstId: null, more: false, loaded: false, timer: 0, polling: false, loadingOld: false }
+    L = { mode: r.mode, api: r.api, newId: r.newClientId, error: r.error, ov: null, signedIn: false, server: [], pending: [], ratio: {}, paths: {}, syncAfter: '0', firstId: null, fetchingNew: false, epoch: 0, more: false, loaded: false, timer: 0, polling: false, loadingOld: false }
     if (r.mode === 'error') return
     try {
       L.signedIn = await L.api.isSignedIn()
@@ -1163,7 +1178,9 @@
   }
   async function liveOverview() {
     var prev = L.ov
-    L.ov = await L.api.getOverview()
+    var epoch = L.epoch, next = await L.api.getOverview()
+    if (L.epoch !== epoch) return null
+    L.ov = next
     L.signedIn = true
     // 不在聊天页时，有新消息就弹一条通知
     if (prev && L.ov.unreadCount > prev.unreadCount && chatId !== 'live' && L.ov.peer) banner(livePeer(), '发来 ' + (L.ov.unreadCount - prev.unreadCount) + ' 条新消息')
@@ -1191,16 +1208,17 @@
   async function liveTick() {
     if (!L || !L.signedIn || L.polling) return
     L.polling = true
+    var epoch = L.epoch
     try {
       var before = JSON.stringify(L.ov)
       await liveOverview()
+      if (L.epoch !== epoch) return
       if (chatId === 'live' && L.ov.connection === 'connected') await liveFetchNew()
       if (friendsDlg && friendsDlg.open && chatId !== 'live' && before !== JSON.stringify(L.ov) && !typingIn(friendsDlg)) renderFriends()
     } catch (e) {
-      if (errCode(e) === 'AUTH_SESSION_MISSING') { liveSignedOut(); toast('登录已过期，请重新登录') }
+      if (L.epoch === epoch && errCode(e) === 'AUTH_SESSION_MISSING') { liveSignedOut(); toast('登录已过期，请重新登录') }
     }
-    L.polling = false
-    livePoll()
+    if (L.epoch === epoch) { L.polling = false; livePoll() }
   }
 
   // 消息
@@ -1215,34 +1233,51 @@
       if (p) liveDropPending(p, m)
     })
     if (changed) L.server.sort(function (a, b) { return cmp(a.id, b.id) })
-    if (L.server.length) { L.firstId = L.server[0].id; L.lastId = L.server[L.server.length - 1].id }
+    if (L.server.length) L.firstId = L.server[0].id
     return changed
   }
   async function liveFetchNew() {
-    if (!L.loaded) return
-    var got = false, more = true, guard = 0
-    while (more && guard++ < 20) {
-      var r = await L.api.listMessages({ after: L.lastId || '0', limit: 50 })
-      if (liveAdd(r.items)) got = true
-      more = r.more
+    if (!L.loaded || L.fetchingNew) return
+    var epoch = L.epoch, got = false
+    L.fetchingNew = true
+    try {
+      for (var page = 0; page < 20; page++) {
+        var r = await L.api.listMessages({ after: L.syncAfter, limit: 50 })
+        if (L.epoch !== epoch) return
+        if (!r.items.length) break
+        if (liveAdd(r.items)) got = true
+        // A send receipt can arrive ahead of an unseen message. Advance only from fetched pages.
+        L.syncAfter = r.items[r.items.length - 1].id
+        if (!r.more) break
+      }
+    } finally {
+      if (L.epoch === epoch) {
+        L.fetchingNew = false
+        if (got) liveBuild(true)
+        liveMarkRead()
+      }
     }
-    if (got) { liveBuild(true); liveMarkRead() }
   }
   async function liveOpenChat() {
+    var epoch = L.epoch
     if (!L.loaded) {
       var box = chatDlg.querySelector('.pcf-msgs')
       box.replaceChildren(h('div', { class: 'pcf-spin pcf-loading' }))
       try {
         var r = await L.api.listMessages({ limit: 30 })
-        liveAdd(r.items); L.more = r.more; L.loaded = true
+        if (L.epoch !== epoch) return
+        liveAdd(r.items)
+        L.syncAfter = r.items.length ? r.items[r.items.length - 1].id : '0'
+        L.more = r.more; L.loaded = true
       } catch (e) {
+        if (L.epoch !== epoch) return
         box.replaceChildren(h('div', { class: 'pcf-sys', text: '消息没能加载：' + errText(e) }), h('button', { type: 'button', class: 'pcf-older', text: '重试', onclick: liveOpenChat }))
         return
       }
     } else {
       try { await liveFetchNew() } catch (e) {}
     }
-    if (chatId !== 'live') return
+    if (L.epoch !== epoch || chatId !== 'live') return
     liveBuild(false)
     var b = chatDlg.querySelector('.pcf-msgs'); b.scrollTop = b.scrollHeight
     liveMarkRead()
@@ -1251,27 +1286,34 @@
   async function liveOlder() {
     if (!L || !L.more || L.loadingOld || !L.firstId) return
     L.loadingOld = true
+    var epoch = L.epoch
     var box = chatDlg.querySelector('.pcf-msgs'), btn = box.querySelector('.pcf-older')
     if (btn) btn.textContent = '正在加载…'
     try {
       var r = await L.api.listMessages({ before: L.firstId, limit: 30 })
+      if (L.epoch !== epoch) return
       var h0 = box.scrollHeight, t0 = box.scrollTop
       liveAdd(r.items); L.more = r.more
       L.loadingOld = false
       liveBuild(false)
       box.scrollTop = t0 + (box.scrollHeight - h0)
-    } catch (e) { L.loadingOld = false; if (btn) btn.textContent = '没能加载，点这里重试' }
+    } catch (e) { if (L.epoch !== epoch) return; L.loadingOld = false; if (btn) btn.textContent = '没能加载，点这里重试' }
   }
   // 已读以真正看到为准：聊天页开着、网页在前台，才把最新一条标成已读
   var marking = false
   async function liveMarkRead() {
     if (!L || chatId !== 'live' || document.hidden || marking || !L.ov) return
-    var meId = L.ov.me.id, last = null
+    var box = chatDlg && chatDlg.open && chatDlg.querySelector('.pcf-msgs')
+    if (!box || box.scrollHeight - box.scrollTop - box.clientHeight > 32) return
+    var epoch = L.epoch, meId = L.ov.me.id, last = null
     for (var i = L.server.length - 1; i >= 0; i--) if (L.server[i].senderId !== meId) { last = L.server[i]; break }
     if (!last || cmp(last.id, L.ov.readThrough) <= 0) return
     marking = true
-    try { L.ov = await L.api.markRead(last.id); updateBadge() } catch (e) {}
-    marking = false
+    try {
+      var ov = await L.api.markRead(last.id)
+      if (L.epoch === epoch) { L.ov = ov; updateBadge() }
+    } catch (e) {}
+    if (L.epoch === epoch) marking = false
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) liveMarkRead() })
 
@@ -1315,9 +1357,10 @@
     return kvPut('kv', pendKey(), list).catch(function () {})
   }
   async function liveLoadPending() {
-    var list = null
+    var list = null, epoch = L.epoch
     try { list = await kvGet('kv', pendKey()) } catch (e) {}
-    L.pending = (list || []).map(function (p) { p.status = 'failed'; return p })
+    if (L.epoch !== epoch) return
+    L.pending = (list || []).map(function (p) { p.status = 'failed'; p.epoch = epoch; return p })
   }
   function liveDropPending(p, m) {
     L.pending = L.pending.filter(function (x) { return x !== p })
@@ -1334,27 +1377,30 @@
     }, 3000)
   }
   async function liveRun(p) {
-    if (p.running || p.done) return
+    if (!L.signedIn || p.epoch !== L.epoch || p.running || p.done) return
     p.running = true; p.status = 'sending'; p.phase = p.kind === 'text' ? 'sending' : 'uploading'
     liveBuild(false)
-    var started = Date.now()
+    var epoch = L.epoch, started = Date.now()
     try {
       var m
       if (p.kind === 'text') m = await L.api.sendText({ clientId: p.cid, text: p.text })
       else {
         var front = await kvGet('media', 'lp:' + p.cid + ':f')
         var back = p.hasBack ? await kvGet('media', 'lp:' + p.cid + ':b') : null
+        if (L.epoch !== epoch) return
         if (!front || (p.hasBack && !back)) throw new Error('图片在本机找不到了，请重新选择')
-        var onPhase = function (ph) { p.phase = ph; if (chatId === 'live') liveBuild(false) }
+        var onPhase = function (ph) { if (L.epoch === epoch) { p.phase = ph; if (chatId === 'live') liveBuild(false) } }
         if (p.kind === 'photo') m = await L.api.sendPhoto({ clientId: p.cid, image: front, text: p.text, onPhase: onPhase })
         else m = await L.api.sendPostcard(Object.assign({ clientId: p.cid, front: front, back: back, ratio: p.ratio, text: p.text, onPhase: onPhase }, p.card))
         await wait(Math.max(0, 500 - (Date.now() - started)))
       }
+      if (L.epoch !== epoch) return
       p.running = false
       liveAdd([m])
       if (!p.done) liveDropPending(p, m)
       liveBuild(false); renderFriends()
     } catch (e) {
+      if (L.epoch !== epoch) return
       p.running = false
       if (p.done) return
       p.status = 'failed'
@@ -1369,12 +1415,14 @@
   }
   function liveRetry(cid) { var p = L && L.pending.find(function (x) { return x.cid === cid }); if (p) liveRun(p) }
   function liveQueue(p) {
-    p.cid = L.newId(); p.t = Date.now(); p.status = 'sending'
+    if (!L.signedIn || !L.ov) return null
+    p.cid = L.newId(); p.t = Date.now(); p.status = 'sending'; p.epoch = L.epoch
     L.pending.push(p)
     return p
   }
   async function liveSendText(t) {
     var p = liveQueue({ kind: 'text', text: t })
+    if (!p) return
     await liveSavePending()
     vibrate(8)
     liveBuild(true)
@@ -1387,10 +1435,13 @@
     return r
   }
   async function liveSendPhoto(file, text) {
-    var img
+    var epoch = L.epoch, img
     try { img = await shrinkJpeg(file, 0) } catch (e) { toast(e.message || '这张图片打不开'); return }
+    if (L.epoch !== epoch) return
     var p = liveQueue({ kind: 'photo', text: text, ratio: img.w / img.h, hasBack: false })
+    if (!p) return
     try { await kvPut('media', 'lp:' + p.cid + ':f', img.blob) } catch (e) {}
+    if (p.epoch !== L.epoch) return
     await liveSavePending()
     vibrate(12)
     liveBuild(true)
@@ -1398,10 +1449,12 @@
   }
   async function liveSendPostcard(src) {
     var p = liveQueue({ kind: 'postcard', text: src.text, ratio: src.front.w / src.front.h, hasBack: !!src.back, card: { title: src.title, note: src.note, place: src.place, date: src.date } })
+    if (!p) return
     try {
       await kvPut('media', 'lp:' + p.cid + ':f', src.front.blob)
       if (src.back) await kvPut('media', 'lp:' + p.cid + ':b', src.back.blob)
     } catch (e) {}
+    if (p.epoch !== L.epoch) return
     await liveSavePending()
     vibrate(12)
     liveBuild(true)
@@ -1481,11 +1534,12 @@
   // ---------- 真实模式的好友页 ----------
   function typingIn(d) { var a = document.activeElement; return a && a.tagName === 'INPUT' && d.contains(a) && !!a.value }
   function liveSignedOut() {
-    L.signedIn = false; L.ov = null; L.server = []; L.pending = []; L.loaded = false; L.more = false; L.lastId = L.firstId = null; L.paths = {}
+    L.epoch++; L.signedIn = false; L.ov = null; L.server = []; L.pending = []; L.loaded = false; L.more = false; L.syncAfter = '0'; L.firstId = null; L.paths = {}; L.ratio = {}
+    L.fetchingNew = L.polling = L.loadingOld = marking = false
     clearTimeout(L.timer)
-    urls.forEach(function (p, k) { if (k.slice(0, 6) === 'cloud:') { p.then(function (u) { if (u) URL.revokeObjectURL(u) }); urls.delete(k) } })
+    urls.forEach(function (p, k) { if (k.slice(0, 6) === 'cloud:' || k.slice(0, 3) === 'lp:') { p.then(function (u) { if (u) URL.revokeObjectURL(u) }); urls.delete(k) } })
     if (state) state.msgs.live = []
-    if (chatId === 'live') closeChat()
+    if (chatId === 'live') { if (viewer && viewer.open) closeViewer(); closeChat() }
     updateBadge(); renderFriends()
   }
   function renderFriendsLive() {
@@ -1544,7 +1598,7 @@
       }
       kids.push(h('div', { class: 'pcf-foot' },
         h('p', { text: L.mode === 'mock' ? '现在连的是演示接口：数据只存在这个浏览器里，用来试界面。' : '聊天记录和寄出的图片保存在云端，换手机登录同一账号也能看到。' }),
-        h('button', { type: 'button', class: 'pcf-link', text: '退出登录', onclick: async function () { try { await L.api.signOut() } catch (e) {} liveSignedOut() } })))
+        h('button', { type: 'button', class: 'pcf-link', text: '退出登录', onclick: async function () { try { await L.api.signOut(); liveSignedOut() } catch (e) { toast(errText(e)) } } })))
     }
     var scroll = d.querySelector('.pcf-scroll'), st = scroll ? scroll.scrollTop : 0
     // 登录框正在输入时，不要重画把输入打断

@@ -7,7 +7,7 @@ import { createChatApi, newClientId } from './chat-api.js';
 function loadScript(src) {
   return new Promise((ok, no) => {
     const s = document.createElement('script');
-    s.src = src; s.async = true; s.crossOrigin = 'anonymous';
+    s.src = src; s.async = true;
     s.onload = ok; s.onerror = () => no(new Error('CHAT_SDK_LOAD_FAILED'));
     document.head.append(s);
   });

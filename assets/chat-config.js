@@ -4,5 +4,5 @@ window.POSTCARD_CHAT = {
   env: 'secure-rat-d2gnhhty74bcb9f86', // CloudBase 环境 ID
   publishableKey: '',  // 控制台「API Key 配置」生成的 Publishable Key
   region: 'ap-shanghai',
-  sdkUrl: ''           // 例如 https://static.cloudbase.net/cloudbase-js-sdk/<版本号>/cloudbase.full.js（需含 rdb / storage）
+  sdkUrl: 'https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js'
 }
