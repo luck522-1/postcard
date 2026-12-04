@@ -352,7 +352,8 @@
 
   // ---------- 头像 ----------
   function avatar(f, size) {
-    return h('span', { class: 'pcf-avatar' + (f.online ? ' on' : ''), style: { '--h': f.hue, '--s': (size || 50) + 'px' }, 'aria-hidden': 'true' }, (f.name || '?').slice(0, 1))
+    return h('span', { class: 'pcf-avatar' + (f.online ? ' on' : ''), style: { '--h': f.hue, '--s': (size || 50) + 'px' }, 'aria-hidden': 'true' },
+      f.avatar ? h('img', { src: f.avatar, alt: '', draggable: 'false' }) : Array.from(f.name || '?')[0])
   }
 
   // ---------- 底部导航「好友」 ----------
@@ -1148,10 +1149,13 @@
   // ---------- 接上聊天后端（真实 CloudBase 或 ?chat=mock 模拟接口） ----------
   // L.server：服务器上的消息（按 id 升序）；L.pending：还没被服务器收下的本机发送
   var L = null, liveTried = false
+  var avatars = Object.create(null), profileWrite = 0
   var ERR = {
     AUTH_INVALID_CREDENTIALS: '用户名或密码不对',
     AUTH_SESSION_MISSING: '登录已过期，请重新登录',
     CHAT_ACCESS_DENIED: '这个账号不在聊天名单里',
+    CHAT_INVALID_PROFILE_NAME: '昵称需要 1–40 个字符',
+    CHAT_INVALID_AVATAR: '这张头像没能保存，请换一张试试',
     CHAT_FRIEND_REQUIRED: '你们还不是好友',
     CHAT_OWN_CODE: '这是你自己的好友码哦',
     CHAT_CODE_UNKNOWN: '没有找到这个好友码',
@@ -1211,9 +1215,12 @@
   }
   async function liveOverview() {
     var prev = L.ov
-    var epoch = L.epoch, next = await L.api.getOverview()
-    if (L.epoch !== epoch) return null
+    var epoch = L.epoch, write = profileWrite, next = await L.api.getOverview()
+    if (L.epoch !== epoch || write !== profileWrite) return L.ov
     L.ov = next
+    var avatarsRefreshed = await syncProfileAvatars(next)
+    if (L.epoch !== epoch || write !== profileWrite) return L.ov
+    if (chatId === 'live') refreshChatProfile()
     L.signedIn = true
     // 不在聊天页时，有新消息就弹一条通知
     if (prev && L.ov.unreadCount > prev.unreadCount && chatId !== 'live' && L.ov.peer) banner(livePeer(), '发来 ' + (L.ov.unreadCount - prev.unreadCount) + ' 条新消息')
@@ -1223,11 +1230,54 @@
     updateBadge()
     return L.ov
   }
+  function avatarData(member) {
+    var image = member && avatars[member.id]
+    return image && image.version === member.profileVersion
+      ? 'data:image/jpeg;base64,' + image.jpeg : null
+  }
+
+  async function syncProfileAvatars(overview) {
+    if (!Object.prototype.hasOwnProperty.call(overview.me, 'profileVersion')) return
+    var members = [overview.me, overview.peer].filter(Boolean)
+    var missing = members.some(function (member) { return member.profileVersion && !avatarData(member) })
+    if (!missing) return
+    var epoch = L.epoch
+    try {
+      var result = await L.api.getProfileAvatars()
+      if (L.epoch !== epoch || L.ov !== overview) return
+      members.forEach(function (member) {
+        var value = result?.[member.id]
+        if (value?.version === member.profileVersion &&
+            typeof value.jpeg === 'string' && value.jpeg.length <= 49152 &&
+            /^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value.jpeg)) avatars[member.id] = value
+      })
+      return true
+    } catch (error) {
+      // The rest of chat remains available if avatars cannot be retrieved.
+    }
+  }
+
+  function refreshChatProfile() {
+    var peer = livePeer(), header = chatDlg?.querySelector('.pcf-who')
+    if (!header || !peer) return
+    var name = header.querySelector('b')
+    if (name.textContent !== peer.name) name.textContent = peer.name
+    var expected = peer.avatar || null
+    function updateFace(face, size) {
+      var current = face.querySelector('img')?.getAttribute('src') || null
+      if (current !== expected || (!expected && face.textContent !== Array.from(peer.name)[0])) {
+        face.replaceWith(avatar(peer, size))
+      }
+    }
+    updateFace(header.querySelector('.pcf-avatar'), 34)
+    chatDlg.querySelectorAll('.pcf-face-slot .pcf-avatar').forEach(function (face) { updateFace(face, 28) })
+  }
+
   function livePeer() {
     if (!L || !L.ov || !L.ov.peer) return null
     var p = L.ov.peer, n = 0
     for (var i = 0; i < p.id.length; i++) n = (n * 31 + p.id.charCodeAt(i)) >>> 0
-    return { id: 'live', name: p.name || '好友', hue: n % 360, online: false, status: '' }
+    return { id: 'live', name: p.name || '好友', avatar: avatarData(p), hue: n % 360, online: false, status: '' }
   }
 
   // 轮询：页面可见时，聊天页每 5 秒取新消息，好友页每 5 秒、其他时候每 30 秒看一下概况
@@ -1567,7 +1617,7 @@
   // ---------- 真实模式的好友页 ----------
   function typingIn(d) { var a = document.activeElement; return a && a.tagName === 'INPUT' && d.contains(a) && !!a.value }
   function liveSignedOut() {
-    L.epoch++; L.signedIn = false; L.ov = null; L.server = []; L.pending = []; L.loaded = false; L.more = false; L.syncAfter = '0'; L.firstId = null; L.paths = {}; L.ratio = {}
+    L.epoch++; avatars = Object.create(null); L.signedIn = false; L.ov = null; L.server = []; L.pending = []; L.loaded = false; L.more = false; L.syncAfter = '0'; L.firstId = null; L.paths = {}; L.ratio = {}
     L.fetchingNew = L.polling = L.loadingOld = marking = false
     clearTimeout(L.timer)
     urls.forEach(function (p, k) { if (k.slice(0, 6) === 'cloud:' || k.slice(0, 3) === 'lp:') { p.then(function (u) { if (u) URL.revokeObjectURL(u) }); urls.delete(k) } })
@@ -1588,8 +1638,13 @@
       var copy = h('button', { type: 'button', text: '复制', onclick: function () {
         ;(navigator.clipboard ? navigator.clipboard.writeText(showCode(ov.me.friendCode)) : Promise.reject()).then(function () { copy.textContent = '已复制'; vibrate(8) }, function () { copy.textContent = showCode(ov.me.friendCode) })
       } })
+      var ownFace = avatar({ name: ov.me.name || '我', avatar: avatarData(ov.me), hue: 341 }, 44)
+      var editFace = Object.prototype.hasOwnProperty.call(ov.me, 'profileVersion')
+        ? h('button', { type: 'button', class: 'pcf-profile-trigger', 'aria-label': '编辑资料', onclick: openProfile },
+            ownFace, h('small', { text: '编辑资料' }))
+        : ownFace
       kids.push(h('div', { class: 'pcf-mycode' },
-        h('span', { class: 'pcf-stamp' }, h('i', { text: (ov.me.name || '我').slice(0, 1) })),
+        editFace,
         h('div', null, h('b', { text: ov.me.name || '我' }), h('small', { text: '我的好友码' })),
         h('code', { text: showCode(ov.me.friendCode) }), copy))
       var peer = livePeer()
@@ -1639,6 +1694,109 @@
     refill(d, [top, h('div', { class: 'pcf-scroll' }, kids)])
     var ns = d.querySelector('.pcf-scroll'); if (ns) ns.scrollTop = st
   }
+  async function makeProfileAvatar(file) {
+    if (!file || file.size > 20 * 1024 * 1024) throw Error('请选择一张 20 MB 以内的图片')
+    var bitmap = await decodeSmall(file, 384)
+    try {
+      var width = bitmap.naturalWidth || bitmap.width, height = bitmap.naturalHeight || bitmap.height
+      var size = Math.min(width, height)
+      var canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 144
+      var context = canvas.getContext('2d')
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, 144, 144)
+      context.drawImage(bitmap, (width - size) / 2, (height - size) / 2, size, size, 0, 0, 144, 144)
+      var jpeg = canvas.toDataURL('image/jpeg', .79).split(',')[1]
+      if (!jpeg || jpeg.length > 49152 || jpeg.slice(0, 4) !== '/9j/') throw Error('头像处理失败，请换一张图片')
+      return jpeg
+    } finally {
+      bitmap.close?.()
+    }
+  }
+
+  function openProfile() {
+    var me = L?.ov?.me
+    if (!me || !Object.prototype.hasOwnProperty.call(me, 'profileVersion')) return
+    var name = h('input', { class: 'pcf-input', value: me.name, type: 'text',
+      maxlength: '80', enterkeyhint: 'done', autocomplete: 'nickname' })
+    var preview = h('div', { class: 'pcf-profile-preview' })
+    var photo = h('input', { type: 'file', accept: 'image/*', 'aria-label': '选择头像' })
+    var remove = h('button', { type: 'button', class: 'pcf-profile-remove', text: '恢复默认头像' })
+    var error = h('p', { class: 'pcf-err', role: 'status' })
+    var submit = h('button', { type: 'submit', class: 'pcf-primary', text: '保存' })
+    var form = h('form', { class: 'pcf-box pcf-profile' },
+      preview, h('label', { class: 'pcf-profile-file' }, '从相册选头像', photo), remove,
+      h('label', { class: 'pcf-label' }, '聊天昵称', name), error, submit)
+    var d = sheet('编辑资料', form)
+    var jpeg = null, changeAvatar = false, saving = false, pending = false, selection = 0
+
+    function draw() {
+      var src = changeAvatar ? jpeg && 'data:image/jpeg;base64,' + jpeg : avatarData(me)
+      preview.replaceChildren(avatar({ name: name.value.trim() || '我', avatar: src, hue: 341 }, 76))
+      remove.hidden = !src
+    }
+    draw()
+    name.addEventListener('input', draw)
+    photo.addEventListener('change', async function () {
+      var file = photo.files?.[0]
+      if (!file) return
+      photo.value = ''
+      var pick = ++selection
+      pending = true
+      submit.disabled = true
+      error.textContent = ''
+      try {
+        var next = await makeProfileAvatar(file)
+        if (pick !== selection || !d.open) return
+        jpeg = next
+        changeAvatar = true
+        draw()
+      } catch (e) {
+        if (pick === selection) error.textContent = e.message || '头像处理失败，请换一张图片'
+      } finally {
+        if (pick === selection) { pending = false; submit.disabled = false }
+      }
+    })
+    remove.addEventListener('click', function () {
+      selection++; pending = false; submit.disabled = false
+      jpeg = null; changeAvatar = true; error.textContent = ''; draw()
+    })
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault()
+      if (saving || pending) return
+      var nickname = name.value.trim()
+      if (!nickname || Array.from(nickname).length > 40) {
+        error.textContent = ERR.CHAT_INVALID_PROFILE_NAME
+        return
+      }
+      var epoch = L.epoch
+      profileWrite++
+      saving = true
+      name.disabled = photo.disabled = remove.disabled = submit.disabled = true
+      submit.textContent = '正在保存…'
+      error.textContent = ''
+      try {
+        var overview = await L.api.updateProfile({ name: nickname, changeAvatar: changeAvatar, avatarJpeg: jpeg })
+        if (L.epoch !== epoch) return
+        L.ov = overview
+        if (changeAvatar && jpeg) avatars[me.id] = { version: overview.me.profileVersion, jpeg: jpeg }
+        else if (changeAvatar) delete avatars[me.id]
+        await d.closeSheet()
+        renderFriends()
+        refreshChatProfile()
+        toast('资料已保存')
+      } catch (e) {
+        if (L.epoch === epoch) error.textContent = errText(e)
+      } finally {
+        profileWrite++
+        saving = false
+        name.disabled = photo.disabled = remove.disabled = submit.disabled = false
+        submit.textContent = '保存'
+        livePoll(true)
+      }
+    })
+  }
+
   function liveLogin() {
     var user = h('input', { class: 'pcf-input', placeholder: '用户名', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': '用户名' })
     var pass = h('input', { class: 'pcf-input', type: 'password', placeholder: '密码', autocomplete: 'current-password', 'aria-label': '密码', enterkeyhint: 'go' })
@@ -1653,6 +1811,7 @@
       btn.disabled = true; btn.textContent = '正在登录…'; err.textContent = ''
       try {
         L.ov = await L.api.signIn({ username: user.value, password: pass.value })
+        await syncProfileAvatars(L.ov)
         L.signedIn = true; L.bootError = ''
         await liveLoadPending()
         pass.value = ''

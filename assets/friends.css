@@ -412,3 +412,20 @@ html.pc-native-keyboard .pcf-chat .pcf-composer {
   bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--pc-keyboard-inset, 0px)) + 74px);
 }
 html.pc-native-keyboard .pcf-chat .pcf-jump { bottom: 74px; }
+
+.pcf-avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.pcf-profile-trigger, .pcf-profile-remove, .pcf-profile-file {
+  background: none; border: 0; color: var(--text); cursor: pointer; font: inherit;
+  min-height: 44px; padding: 0;
+}
+.pcf-profile-trigger { display: grid; justify-items: center; gap: 2px; }
+.pcf-profile-trigger small { font-size: 11px; white-space: nowrap; }
+.pcf-profile-preview { display: grid; place-items: center; }
+.pcf-profile-file {
+  position: relative; display: grid; place-items: center;
+  padding-inline: 12px; border: 1px solid var(--pcf-hair); border-radius: 999px;
+}
+.pcf-profile-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pcf-profile-file input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+.pcf-profile .pcf-label { display: grid; gap: 6px; }
+.pcf-profile-remove[hidden] { display: none; }

@@ -98,6 +98,18 @@ export function createChatApi(app) {
       return rpc('overview');
     },
 
+    getProfileAvatars() {
+      return rpc('profile_avatars');
+    },
+
+    updateProfile({ name, changeAvatar = false, avatarJpeg = null }) {
+      return rpc('update_profile', {
+        p_name: name,
+        p_change_avatar: changeAvatar,
+        p_avatar_jpeg: avatarJpeg,
+      });
+    },
+
     requestFriend(code) {
       return rpc('request', { p_code: code });
     },
