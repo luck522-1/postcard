@@ -1635,18 +1635,33 @@
     if (L.mode === 'error') kids.push(h('div', { class: 'pcf-box' }, h('p', { text: errText(L.error) }), h('button', { type: 'button', class: 'pcf-primary', text: '刷新网页', onclick: function () { location.reload() } })))
     else if (!ov) kids.push(liveLogin())
     else {
-      var copy = h('button', { type: 'button', text: '复制', onclick: function () {
-        ;(navigator.clipboard ? navigator.clipboard.writeText(showCode(ov.me.friendCode)) : Promise.reject()).then(function () { copy.textContent = '已复制'; vibrate(8) }, function () { copy.textContent = showCode(ov.me.friendCode) })
+      var code = h('code', { text: showCode(ov.me.friendCode) })
+      var copy = h('button', { type: 'button', class: 'pcf-account-copy', text: '复制', 'aria-live': 'polite', onclick: function () {
+        ;(navigator.clipboard ? navigator.clipboard.writeText(code.textContent) : Promise.reject()).then(function () {
+          copy.textContent = '已复制'
+          vibrate(8)
+        }, function () {
+          var selection = window.getSelection()
+          if (selection) {
+            var range = document.createRange()
+            range.selectNodeContents(code)
+            selection.removeAllRanges()
+            selection.addRange(range)
+          }
+          copy.textContent = '请长按复制'
+        })
       } })
       var ownFace = avatar({ name: ov.me.name || '我', avatar: avatarData(ov.me), hue: 341 }, 44)
-      var editFace = Object.prototype.hasOwnProperty.call(ov.me, 'profileVersion')
-        ? h('button', { type: 'button', class: 'pcf-profile-trigger', 'aria-label': '编辑资料', onclick: openProfile },
-            ownFace, h('small', { text: '编辑资料' }))
-        : ownFace
-      kids.push(h('div', { class: 'pcf-mycode' },
-        editFace,
-        h('div', null, h('b', { text: ov.me.name || '我' }), h('small', { text: '我的好友码' })),
-        h('code', { text: showCode(ov.me.friendCode) }), copy))
+      var ownName = h('b', { class: 'pcf-account-name', text: ov.me.name || '我' })
+      var identity = Object.prototype.hasOwnProperty.call(ov.me, 'profileVersion')
+        ? h('button', { type: 'button', class: 'pcf-account-main pcf-profile-trigger', 'aria-label': '编辑资料', onclick: openProfile },
+            ownFace, ownName, h('span', { class: 'pcf-account-edit', text: '编辑资料' }))
+        : h('div', { class: 'pcf-account-main' }, ownFace, ownName)
+      kids.push(h('section', { class: 'pcf-mycode pcf-account', 'aria-label': '我的资料' },
+        identity,
+        h('div', { class: 'pcf-account-code' },
+          h('div', { class: 'pcf-account-code-details' }, h('small', { text: '我的好友码' }), code),
+          copy)))
       var peer = livePeer()
       if (ov.connection === 'connected') {
         var lm = state.msgs.live[state.msgs.live.length - 1]
