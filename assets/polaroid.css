@@ -360,14 +360,17 @@ html.plain-font .detail .detail-edit textarea{font-size:17px}
 .page-back-enter-from{transform:translate(-10px)}
 /* 从缩略图放大进入详情时，系统过渡已经做完动画，不再叠一次淡入 */
 @supports (view-transition-name:a){.detail[open]:not(.shared-entry):not(.detail-exit){animation:none}}
-/* 弹出键盘时面板动画走合成层 */
-.sheet[open]{will-change:transform}
 .page-forward-leave-to,.page-back-leave-to{opacity:1;transform:none}
 .sheet:focus{outline:none}
 
-/* 键盘弹出时底部面板跟着上移（只做平移，不重排整页） */
-.sheet{translate:0 calc(-1 * env(keyboard-inset-height,0px));transition:translate .24s cubic-bezier(.2,.8,.2,1)}
-.pc-kb-open .sheet{max-height:calc(100dvh - env(keyboard-inset-height,0px) - 24px)}
+/* Follow the keyboard's position without restarting sheet or backdrop animations. */
+dialog.sheet[open] {
+  bottom: var(--pc-keyboard-inset, 0px);
+  max-height: clamp(0px, calc(100dvh - var(--pc-keyboard-inset, 0px) - 24px), 85dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+dialog.sheet input:not([type="checkbox"]):not([type="radio"]) { font-size: max(16px, 1em); }
 
 /* 刚打开应用：等首屏照片都准备好再一次性显示，不再一块一块地闪出来 */
 #app{transition:opacity .16s ease-out}
@@ -448,12 +451,6 @@ html:has(main .import-page) {
 }
 .gallery-page .batch-sheet .batch-create-category {
   justify-self: start;
-}
-.gallery-page .batch-sheet:focus-within {
-  --batch-keyboard-inset: max(env(keyboard-inset-height, 0px), var(--batch-viewport-inset, 0px));
-  translate: 0 calc(-1 * var(--batch-keyboard-inset));
-  max-height: min(calc(100dvh - 24px), calc(100vh - var(--batch-keyboard-inset) - 24px));
-  overflow-y: auto;
 }
 
 .masonry .photo-link.is-gallery-drag-source,

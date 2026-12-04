@@ -211,19 +211,48 @@
     }
   }, true)
 
-  // 9. 键盘浮在页面上面，不再挤压整页重新排版（安卓 Chrome）；底部面板只平移让出位置
-  var vk = navigator.virtualKeyboard
-  if (vk) {
-    try { vk.overlaysContent = true } catch (e) {}
-    vk.addEventListener('geometrychange', function () {
-      var h = vk.boundingRect.height
-      root.classList.toggle('pc-kb-open', h > 0)
-      var el = document.activeElement
-      if (!h || !el || !el.matches || !el.matches('input, textarea, [contenteditable]')) return
-      if (el.closest('dialog.sheet, .pcf-root')) return
-      var r = el.getBoundingClientRect()
-      if (r.bottom > window.innerHeight - h - 12 || r.top < 0) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    })
+  // Use one keyboard inset for both native dialogs and chat. Read once per frame.
+  var keyboard = navigator.virtualKeyboard
+  var viewport = window.visualViewport
+  var keyboardInset = 0
+  var keyboardFrame = 0
+  if (keyboard) {
+    try { keyboard.overlaysContent = true } catch (e) {}
+    keyboard.addEventListener('geometrychange', requestKeyboardFit)
+  }
+  if (viewport) {
+    viewport.addEventListener('resize', requestKeyboardFit)
+    viewport.addEventListener('scroll', requestKeyboardFit)
+  }
+  window.addEventListener('resize', requestKeyboardFit)
+
+  function requestKeyboardFit() {
+    if (!keyboardFrame) keyboardFrame = requestAnimationFrame(fitKeyboard)
+  }
+
+  function fitKeyboard() {
+    keyboardFrame = 0
+    var height = root.clientHeight
+    var rect = keyboard && keyboard.boundingRect
+    var inset = rect && rect.height > 0 ? height - rect.top : 0
+    if (viewport && Math.abs(viewport.scale - 1) < 0.02) {
+      var visualInset = height - viewport.height - viewport.offsetTop
+      // Small viewport changes also happen as the browser toolbar moves.
+      if (visualInset >= 60) inset = Math.max(inset, visualInset)
+    }
+    inset = Math.min(height, Math.max(0, Math.round(inset)))
+    if (inset === keyboardInset) return
+
+    var previous = keyboardInset
+    keyboardInset = inset
+    root.style.setProperty('--pc-keyboard-inset', inset + 'px')
+    window.dispatchEvent(new CustomEvent('postcard:keyboard', { detail: { inset: inset, previous: previous } }))
+
+    var field = document.activeElement
+    if (previous || !inset || !field?.matches('input, textarea, [contenteditable]') || field.closest('dialog')) return
+    if (field.getBoundingClientRect().bottom > height - inset - 12) {
+      field.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
   }
 
   // 10. 刚打开应用时，等首屏的照片都解码好再显示
