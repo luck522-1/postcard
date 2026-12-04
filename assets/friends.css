@@ -118,7 +118,7 @@ dialog.pcf-chat.pcf-in{transform:none}
 .me .pcf-hint{text-align:right}
 
 /* 输入栏 */
-.pcf-composer{background:var(--bg);display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(max(env(safe-area-inset-bottom),var(--pcf-kb,0px)) + 8px);background:color-mix(in srgb,var(--bg) 94%,transparent);border-top:1px solid var(--pcf-hair)}
+.pcf-composer{background:var(--bg);display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(max(env(safe-area-inset-bottom),var(--pc-keyboard-inset,0px)) + 8px);background:color-mix(in srgb,var(--bg) 94%,transparent);border-top:1px solid var(--pcf-hair)}
 .pcf-composer .pcf-icon-btn{width:40px;height:40px;flex:none;background:var(--accent-soft);color:var(--rose);box-shadow:none}
 .pcf-field{flex:1;display:flex;align-items:center;min-height:40px;padding:0 4px 0 15px;border-radius:22px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--pcf-hair)}
 .pcf-field input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font:inherit;font-size:16px;padding:9px 0}
@@ -138,7 +138,7 @@ dialog.pcf-sheet.pcf-in::backdrop{background:#1a151366}
 .pcf-sheet-head h2{margin:0;font-size:20px;font-weight:700;flex:1}
 .pcf-sheet-head button{appearance:none;border:0;background:none;color:var(--text-dim);font:inherit;font-size:15px;padding:8px 0 8px 12px;cursor:pointer}
 .pcf-sheet-body{overflow-y:auto;overscroll-behavior:contain;padding:0 20px 8px;flex:1}
-.pcf-sheet-foot{padding:10px 20px calc(max(env(safe-area-inset-bottom),var(--pcf-kb,0px)) + 14px)}
+.pcf-sheet-foot{padding:10px 20px calc(max(env(safe-area-inset-bottom),var(--pc-keyboard-inset,0px)) + 14px)}
 .pcf-primary{appearance:none;border:0;width:100%;height:50px;border-radius:999px;background:var(--rose);color:#fff;font:inherit;font-size:16.5px;font-weight:650;cursor:pointer;box-shadow:0 8px 18px -8px #a8485eaa;transition:transform .32s var(--pcf-spring),opacity .2s}
 .pcf-primary:active{transform:scale(.97);transition-duration:.09s}
 .pcf-primary:disabled{opacity:.4;box-shadow:none;cursor:default}
@@ -304,7 +304,7 @@ dialog.pcf-viewer.pcf-in{opacity:1}
 .pcf-reactbar button.on{background:var(--accent-soft)}
 
 /* 回到最新 */
-.pcf-jump{position:absolute;right:14px;bottom:calc(max(env(safe-area-inset-bottom),var(--pcf-kb,0px)) + 74px);z-index:5;appearance:none;border:0;height:38px;min-width:38px;padding:0 11px;border-radius:999px;display:flex;align-items:center;gap:6px;background:var(--surface-1);color:var(--text);box-shadow:0 8px 20px -8px #3c281e88,0 0 0 1px var(--pcf-hair);font:inherit;font-size:13px;cursor:pointer;opacity:0;transform:translateY(12px) scale(.8);pointer-events:none;transition:transform .35s var(--pcf-spring),opacity .2s}
+.pcf-jump{position:absolute;right:14px;bottom:calc(max(env(safe-area-inset-bottom),var(--pc-keyboard-inset,0px)) + 74px);z-index:5;appearance:none;border:0;height:38px;min-width:38px;padding:0 11px;border-radius:999px;display:flex;align-items:center;gap:6px;background:var(--surface-1);color:var(--text);box-shadow:0 8px 20px -8px #3c281e88,0 0 0 1px var(--pcf-hair);font:inherit;font-size:13px;cursor:pointer;opacity:0;transform:translateY(12px) scale(.8);pointer-events:none;transition:transform .35s var(--pcf-spring),opacity .2s}
 .pcf-jump.on{opacity:1;transform:none;pointer-events:auto}
 .pcf-jump.has-new{background:var(--rose);color:#fff}
 .pcf-jump span:empty{display:none}

@@ -1634,21 +1634,11 @@
     return form
   }
 
-  // ---------- 键盘：有些安卓浏览器（含 vivo 自带浏览器）弹出键盘时不缩小网页，输入框会被挡住 ----------
-  // 用可见区域的高度算出键盘有多高，让聊天输入栏和面板底部垫高这么多
-  if (window.visualViewport) {
-    var vv = window.visualViewport, kbLast = -1
-    var kbFit = function () {
-      var kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))
-      if (kb < 60) kb = 0
-      if (kb === kbLast) return
-      var grew = kb > kbLast
-      kbLast = kb
-      document.documentElement.style.setProperty('--pcf-kb', kb + 'px')
-      if (grew && chatDlg && chatDlg.open) { var b = chatDlg.querySelector('.pcf-msgs'); if (b) b.scrollTop = b.scrollHeight }
-    }
-    vv.addEventListener('resize', kbFit); vv.addEventListener('scroll', kbFit)
-  }
+  window.addEventListener('postcard:keyboard', function (event) {
+    if (event.detail.inset <= event.detail.previous || !chatDlg?.open) return
+    var messages = chatDlg.querySelector('.pcf-msgs')
+    if (messages) messages.scrollTop = messages.scrollHeight
+  })
 
   // ---------- 启动 ----------
   var queued = false
